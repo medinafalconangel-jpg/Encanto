@@ -210,6 +210,8 @@ body.rp-open{overflow:hidden}
 .rp-t .neg,.rp-kpis .neg{color:#a8483c}.rp-t .pos{color:#4f7a55}
 .rp-note{color:#7c8078;font-size:11px;margin-top:6px}
 .rp-foot{margin-top:26px;padding-top:10px;border-top:1px solid #e4e5dc;color:#a3a69d;font-size:10px;text-align:center}
+.rp-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -2px}
+@media (max-width:600px){.rp-cal th:nth-child(3),.rp-cal td:nth-child(3),.rp-cal th:nth-child(5),.rp-cal td:nth-child(5),.rp-cal th:nth-child(7),.rp-cal td:nth-child(7){display:none}.rp-kv,.rp-kv tbody{display:block}.rp-kv tr{display:grid;grid-template-columns:1fr auto}.rp-kv td{padding:5px 4px}.rp-kv td:nth-child(3){grid-column:1}.rp-kv td:nth-child(4){grid-column:2}.rp-logo{height:46px}.rp-brand{font-size:20px}.rp-meta{font-size:11px}.rp-page h1{font-size:19px}.rp-kpis b{font-size:15px}}
 @media (max-width:600px){.rp-page{padding:20px 16px;font-size:11.5px}.rp-kpis{grid-template-columns:1fr 1fr}.rp-t{font-size:10.5px}.rp-t td,.rp-t th{padding:4px 5px}}
 @media print{
   @page{size:A4;margin:12mm}
@@ -1686,7 +1688,163 @@ async function seedPrestamo(){
     toast('Préstamo cargado');
   }catch(e){ toast('No se pudo cargar'); }
 }
-/* informe detallado (PDF) */
+/* generador de PDF propio (A4, vectorial, sin librerías) */
+const PDF = (() => {
+  const W1 = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+  const W2 = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+  const PH = 842;
+  const enc = s => { let o = ''; for(const ch of String(s)){ const c = ch.charCodeAt(0); o += c === 0x20AC ? '\x80' : c === 0x2014 ? '\x97' : c === 0x2013 ? '\x96' : c === 0x2212 ? '-' : (c === 0x202F || c === 0xA0 || c === 0x2009) ? ' ' : c < 256 ? ch : '?'; } return o; };
+  const esc = s => enc(s).replace(/[\\()]/g, '\\$&');
+  const width = (s, size, bold) => { const W = bold ? W2 : W1; let w = 0; for(const ch of String(s)){ let c = ch; if(ch.charCodeAt(0) > 126) c = ch.normalize('NFD')[0] || ch; const k = c.charCodeAt(0) - 32; w += (k >= 0 && k < 95) ? W[k] : (ch === '—' ? 1000 : 556); } return w * size / 1000; };
+  const col = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255].map(v => v.toFixed(3)).join(' '); };
+  const bin = s => { const a = new Uint8Array(s.length); for(let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 255; return a; };
+  function doc(){
+    const pages = []; let cur = null;
+    const d = {
+      add(){ cur = []; pages.push(cur); return cur; },
+      use(i){ cur = pages[i]; }, count(){ return pages.length; },
+      width,
+      text(x, y, s, o){ o = o || {}; const size = o.size || 9; let xx = x; const w = width(s, size, o.bold);
+        if(o.align === 'right') xx = x - w; else if(o.align === 'center') xx = x - w / 2;
+        cur.push(col(o.color || '#2f312d') + ' rg BT /F' + (o.bold ? 2 : 1) + ' ' + size + ' Tf ' + xx.toFixed(2) + ' ' + (PH - y).toFixed(2) + ' Td (' + esc(s) + ') Tj ET'); },
+      rect(x, y, w, h, fill){ cur.push(col(fill) + ' rg ' + x.toFixed(2) + ' ' + (PH - y - h).toFixed(2) + ' ' + w.toFixed(2) + ' ' + h.toFixed(2) + ' re f'); },
+      line(x1, y1, x2, y2, color, lw){ cur.push(col(color) + ' RG ' + (lw || .5) + ' w ' + x1.toFixed(2) + ' ' + (PH - y1).toFixed(2) + ' m ' + x2.toFixed(2) + ' ' + (PH - y2).toFixed(2) + ' l S'); },
+      image(x, y, w, h){ cur.push('q ' + w.toFixed(2) + ' 0 0 ' + h.toFixed(2) + ' ' + x.toFixed(2) + ' ' + (PH - y - h).toFixed(2) + ' cm /Im1 Do Q'); },
+      wrap(s, w, size, bold){ const out = []; String(s == null ? '' : s).split('\n').forEach(par => { let line = '';
+        par.split(' ').forEach(word => { const t = line ? line + ' ' + word : word;
+          if(width(t, size, bold) <= w || !line){ line = t; } else { out.push(line); line = word; } });
+        out.push(line); }); return out; },
+      build(jpg, title){
+        const parts = []; let len = 0; const offs = [];
+        const put = x => { const b = typeof x === 'string' ? bin(x) : x; parts.push(b); len += b.length; };
+        const n = pages.length, total = 5 + 2 * n;
+        offs[1] = len; put('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
+        const obj = (i, body, data) => { offs[i] = len; put(i + ' 0 obj\n' + body); if(data){ put('\nstream\n'); put(data); put('\nendstream'); } put('\nendobj\n'); };
+        offs[1] = len; obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+        obj(2, '<< /Type /Pages /Count ' + n + ' /Kids [' + pages.map((_, i) => (6 + 2 * i) + ' 0 R').join(' ') + '] >>');
+        obj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+        obj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+        if(jpg) obj(5, '<< /Type /XObject /Subtype /Image /Width ' + jpg.w + ' /Height ' + jpg.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.data.length + ' >>', jpg.data);
+        else obj(5, 'null');
+        pages.forEach((p, i) => {
+          const stream = bin(p.join('\n'));
+          obj(6 + 2 * i, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>' + (jpg ? ' /XObject << /Im1 5 0 R >>' : '') + ' >> /Contents ' + (7 + 2 * i) + ' 0 R >>');
+          obj(7 + 2 * i, '<< /Length ' + stream.length + ' >>', stream);
+        });
+        const infoN = total + 1;
+        obj(infoN, '<< /Title (' + esc(title || 'Informe') + ') /Producer (Encanto) >>');
+        const xref = len;
+        let x = 'xref\n0 ' + (infoN + 1) + '\n0000000000 65535 f \n';
+        for(let i = 1; i <= infoN; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+        put(x + 'trailer\n<< /Size ' + (infoN + 1) + ' /Root 1 0 R /Info ' + infoN + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF');
+        return new Blob(parts, {type:'application/pdf'});
+      }
+    };
+    return d;
+  }
+  return {doc, width};
+})();
+function logoJpeg(){
+  return new Promise(res => { const im = new Image();
+    im.onload = () => { try{ const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0);
+      const b = atob(c.toDataURL('image/jpeg', .92).split(',')[1]), a = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); res({data:a, w:c.width, h:c.height}); }catch(e){ res(null); } };
+    im.onerror = () => res(null); im.src = 'logo.png'; });
+}
+async function informePdf(list){
+  const hoy = ymd(new Date()), hoyTxt = new Date().toLocaleDateString('es-VE', {day:'numeric', month:'long', year:'numeric'});
+  const jpg = await logoJpeg(), d = PDF.doc(), M = 40, CW = 515, BOT = 800;
+  let y = M;
+  const newPage = () => { d.add(); y = M; };
+  const need = h => { if(y + h > BOT) newPage(); };
+  const header = (titulo) => {
+    newPage();
+    let lw = 0;
+    if(jpg){ const lh = 46; lw = lh * jpg.w / jpg.h; d.image(M, y, lw, lh); }
+    d.text(M + CW, y + 18, 'Informe de préstamo' + (list.length > 1 ? 's' : ''), {size:11, bold:true, align:'right', color:'#454a42'});
+    d.text(M + CW, y + 32, 'Generado el ' + hoyTxt, {size:8.5, align:'right', color:'#7c8078'});
+    y += 54; d.line(M, y, M + CW, y, '#5f6d57', 1.5); y += 20;
+    d.text(M, y, titulo, {size:17, bold:true, color:'#3a3b38'}); y += 8;
+  };
+  const sub = s => { y += 10; d.text(M, y, s, {size:9, color:'#7c8078'}); y += 6; };
+  const h2 = s => { need(60); y += 16; d.text(M, y, s.toUpperCase(), {size:8, bold:true, color:'#5f6d57'}); y += 8; };
+  const kpis = items => { need(56); const g = 8, w = (CW - g * (items.length - 1)) / items.length; y += 2;
+    items.forEach((k, i) => { const x = M + i * (w + g); d.rect(x, y, w, 46, '#f4f5ef');
+      d.text(x + 9, y + 14, k.l.toUpperCase(), {size:6.5, color:'#7c8078'});
+      d.text(x + 9, y + 31, k.v, {size:12.5, bold:true, color:k.neg ? '#a8483c' : '#3a3b38'});
+      if(k.e) d.text(x + 9, y + 41, k.e, {size:7.5, color:'#7c8078'}); });
+    y += 46; };
+  const table = (cols, rows) => {
+    const FS = 8, PAD = 4, LH = 10;
+    const head = () => { d.rect(M, y, CW, 17, '#5f6d57'); let x = M;
+      cols.forEach(c => { d.text(c.a === 'r' ? x + c.w - PAD : x + PAD, y + 11.5, c.t, {size:7.5, bold:true, color:'#ffffff', align:c.a === 'r' ? 'right' : 'left'}); x += c.w; }); y += 17; };
+    need(17 + 24); head();
+    rows.forEach(r => {
+      const lines = r.cells.map((c, i) => d.wrap(typeof c === 'object' ? c.t : c, cols[i].w - 2 * PAD, FS, r.tot || (typeof c === 'object' && c.b)));
+      const h = Math.max(1, ...lines.map(l => l.length)) * LH + 6;
+      if(y + h > BOT){ newPage(); head(); }
+      if(r.tot) d.rect(M, y, CW, h, '#f4f5ef');
+      let x = M;
+      r.cells.forEach((c, i) => { const o = typeof c === 'object' ? c : {t:c}, bold = r.tot || o.b;
+        const color = o.color || (r.fut ? '#a3a69d' : '#2f312d');
+        lines[i].forEach((ln, k) => d.text(cols[i].a === 'r' ? x + cols[i].w - PAD : x + PAD, y + 9 + k * LH + 1.5, ln, {size:FS, bold, color, align:cols[i].a === 'r' ? 'right' : 'left'}));
+        x += cols[i].w; });
+      y += h; d.line(M, y, M + CW, y, r.tot ? '#5f6d57' : '#e4e5dc', r.tot ? 1 : .5);
+    });
+  };
+  const note = s => { d.wrap(s, CW, 8, false).forEach(l => { need(12); y += 11; d.text(M, y, l, {size:8, color:'#7c8078'}); }); y += 2; };
+  const usd = v => money(v, 'USD');
+  if(list.length > 1){
+    const t = prestTotals();
+    header('Resumen de préstamos'); y += 4;
+    const k = [{l:'Intereses por pagar', v:usd(t.deb.int), neg:t.deb.int > 0}, {l:'Capital pendiente', v:usd(t.deb.cap)}];
+    if(t.nos.n) k.push({l:'Intereses por cobrar', v:usd(t.nos.int)});
+    kpis(k);
+    h2('Préstamos');
+    table([{t:'Préstamo', w:150}, {t:'Tipo', w:55}, {t:'Entregado', w:62}, {t:'Monto', w:62, a:'r'}, {t:'Tasa', w:36, a:'r'}, {t:'Capital pend.', w:70, a:'r'}, {t:'Intereses', w:80, a:'r'}],
+      list.map(p => { const c = calcPrestamo(p, hoy); return {cells:[p.nombre || 'Préstamo', debemos(p) ? 'Debemos' : 'Nos deben', fdl(p.fecha), usd(p.monto), nf.format(p.tasa * 100) + '%', usd(c.capPend), {t:usd(c.porPagar), b:true}]}; }));
+  }
+  list.forEach(p => {
+    const c = calcPrestamo(p, hoy), dd = debemos(p);
+    const movs = sorted(S.movs.filter(m => m.prestamoId === p.id));
+    header(p.nombre || 'Préstamo');
+    sub((dd ? 'Préstamo recibido (lo debemos)' : 'Préstamo otorgado (nos deben)') + (p.persona ? ' · ' + p.persona : ''));
+    h2('Situación al ' + fdl(hoy));
+    kpis([{l:dd ? 'Intereses por pagar' : 'Intereses por cobrar', v:usd(c.porPagar), neg:c.porPagar > 0}, {l:'Capital pendiente', v:usd(c.capPend)}, {l:'Total ' + (dd ? 'adeudado' : 'por cobrar'), v:usd(c.total)}, {l:'Próx. vencimiento', v:c.prox ? fdl(c.prox.vence) : '—', e:c.prox ? usd(c.prox.int) : ''}]);
+    h2('Condiciones');
+    table([{t:'Concepto', w:150}, {t:'Valor', w:107, a:'r'}, {t:'Concepto', w:150}, {t:'Valor', w:108, a:'r'}], [
+      {cells:['Monto prestado', usd(p.monto), 'Fecha de entrega', fdl(p.fecha)]},
+      {cells:['Interés mensual (simple)', nf.format(p.tasa * 100) + '% · ' + usd(p.monto * p.tasa), 'Vence cada mes el día', String(p.dia)]},
+      {cells:['Meses vencidos', String(c.meses), 'Intereses generados', usd(c.gen)]},
+      {cells:['Intereses pagados', usd(c.pagInt), 'Capital devuelto', usd(c.pagCap)]}]);
+    h2('Calendario de intereses');
+    table([{t:'#', w:26, a:'r'}, {t:'Vence', w:62}, {t:'Capital', w:58, a:'r'}, {t:'Interés', w:56, a:'r'}, {t:'Int. acum.', w:62, a:'r'}, {t:'Pagado', w:84, a:'r'}, {t:'Pag. acum.', w:62, a:'r'}, {t:'Por pagar', w:105, a:'r'}],
+      c.rows.map(r => ({fut:!r.vencido, cells:[String(r.n), fdl(r.vence), nf.format(r.cap), nf.format(r.int), nf.format(r.accI),
+        (r.pagI ? nf.format(r.pagI) : '') + (r.pagC ? (r.pagI ? ' + ' : '') + 'cap. ' + nf.format(r.pagC) : ''), nf.format(r.accP),
+        {t:nf.format(r.pend), b:true, color:r.vencido ? (r.pend > 0 ? '#a8483c' : '#4f7a55') : '#a3a69d'}]})));
+    note('Montos en dólares. Las filas en gris aún no vencen. Un saldo negativo significa intereses pagados por adelantado.');
+    h2('Pagos registrados');
+    if(c.pagos.length) table([{t:'Fecha', w:66}, {t:'Concepto', w:100}, {t:'Nota', w:247}, {t:'Monto', w:102, a:'r'}],
+      c.pagos.map(x => ({cells:[fdl(x.fecha), x.tipo === 'capital' ? 'Abono a capital' : 'Intereses', x.nota || '', usd(x.monto)]}))
+        .concat([{tot:true, cells:['Total pagado', '', '', usd(c.pagInt + c.pagCap)]}]));
+    else note('Sin pagos registrados.');
+    if(movs.length){ h2('Movimientos en caja');
+      table([{t:'Fecha', w:66}, {t:'Caja', w:100}, {t:'Detalle', w:247}, {t:'Monto', w:102, a:'r'}],
+        movs.map(m => ({cells:[fdl(m.fecha), m.caja ? CAJAS[m.caja].n : '', m.desc || '', (m.signo < 0 ? '- ' : '+ ') + money(m.monto, m.moneda)]}))); }
+    if(p.notas){ h2('Notas'); note(p.notas); }
+  });
+  const n = d.count();
+  for(let i = 0; i < n; i++){ d.use(i); d.line(M, 812, M + CW, 812, '#e4e5dc', .5);
+    d.text(M, 825, 'Encanto Flores y Detalles · Informe generado por la app de cuentas', {size:7.5, color:'#a3a69d'});
+    d.text(M + CW, 825, 'Página ' + (i + 1) + ' de ' + n, {size:7.5, color:'#a3a69d', align:'right'}); }
+  return d.build(jpg, 'Informe de préstamos - Encanto');
+}
+async function entregarArchivo(blob, name){
+  try{ const file = new File([blob], name, {type:blob.type}); if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:name}); return true; } }catch(e){ if(e && e.name === 'AbortError') return false; }
+  const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+  return true;
+}
+/* informe detallado (vista previa) */
 function informeHtml(list){
   const hoy = ymd(new Date()), hoyTxt = new Date().toLocaleDateString('es-VE',{day:'numeric',month:'long',year:'numeric'});
   const logo = ($('.brand svg') || {outerHTML:''}).outerHTML;
@@ -1716,7 +1874,7 @@ function informeHtml(list){
       '<tr><td>Interés mensual (simple)</td><td class="n">' + nf.format(p.tasa * 100) + '% · ' + money(p.monto * p.tasa,'USD') + '/mes</td><td>Vence cada mes el día</td><td class="n">' + p.dia + '</td></tr>' +
       '<tr><td>Meses vencidos</td><td class="n">' + c.meses + '</td><td>Intereses generados</td><td class="n">' + money(c.gen,'USD') + '</td></tr>' +
       '<tr><td>Intereses pagados</td><td class="n">' + money(c.pagInt,'USD') + '</td><td>Capital devuelto</td><td class="n">' + money(c.pagCap,'USD') + '</td></tr></tbody></table>' +
-      '<h2>Calendario de intereses</h2><table class="rp-t"><thead><tr><th class="n">#</th><th>Vence</th><th class="n">Capital</th><th class="n">Interés del mes</th><th class="n">Interés acum.</th><th class="n">Pagado</th><th class="n">Pagado acum.</th><th class="n">Por pagar acum.</th></tr></thead><tbody>' +
+      '<h2>Calendario de intereses</h2><table class="rp-t rp-cal"><thead><tr><th class="n">#</th><th>Vence</th><th class="n">Capital</th><th class="n">Interés del mes</th><th class="n">Interés acum.</th><th class="n">Pagado</th><th class="n">Pagado acum.</th><th class="n">Por pagar acum.</th></tr></thead><tbody>' +
       c.rows.map(r => '<tr class="' + (r.vencido ? '' : 'fut') + '"><td class="n">' + r.n + '</td><td>' + esc(fdl(r.vence)) + '</td><td class="n">' + nf.format(r.cap) + '</td><td class="n">' + nf.format(r.int) + '</td><td class="n">' + nf.format(r.accI) + '</td><td class="n">' + (r.pagI ? nf.format(r.pagI) : '') + (r.pagC ? (r.pagI ? ' + ' : '') + 'cap. ' + nf.format(r.pagC) : '') + '</td><td class="n">' + nf.format(r.accP) + '</td><td class="n ' + (r.pend > 0 ? 'neg' : 'pos') + '"><b>' + nf.format(r.pend) + '</b></td></tr>').join('') +
       '</tbody></table><div class="rp-note">Montos en dólares. Las filas en gris aún no vencen. Un saldo negativo significa intereses pagados por adelantado.</div>' +
       '<h2>Pagos registrados</h2>' + (c.pagos.length ? '<table class="rp-t"><thead><tr><th>Fecha</th><th>Concepto</th><th>Nota</th><th class="n">Monto</th></tr></thead><tbody>' +
@@ -1732,13 +1890,18 @@ function informeHtml(list){
 function openInforme(list){
   let ov = $('#report');
   if(!ov){ ov = document.createElement('div'); ov.id = 'report'; document.body.appendChild(ov); }
-  ov.innerHTML = '<div class="rp-tool"><button class="btn sec" id="rpClose">Cerrar</button><button class="btn" id="rpPrint">Guardar PDF / Imprimir</button></div><div class="rp-doc">' + informeHtml(list) + '</div>';
-  ov.hidden = false; document.body.classList.add('rp-open');
+  ov.innerHTML = '<div class="rp-tool"><button class="btn sec" id="rpClose">Cerrar</button><button class="btn" id="rpPrint">Compartir PDF</button></div><div class="rp-doc">' + informeHtml(list) + '</div>';
+  ov.querySelectorAll('.rp-t').forEach(t => { const w = document.createElement('div'); w.className = 'rp-scroll'; t.parentNode.insertBefore(w, t); w.appendChild(t); });
+  ov.hidden = false; document.body.classList.add('rp-open'); ov.scrollTop = 0;
   $('#rpClose').onclick = () => { ov.hidden = true; document.body.classList.remove('rp-open'); };
   $('#rpPrint').onclick = async () => {
-    toast('En el menú, toca Compartir → Guardar en Archivos para el PDF');
-    await Promise.all(Array.from(ov.querySelectorAll('img')).map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
-    setTimeout(() => window.print(), 300);
+    const b = $('#rpPrint'); b.disabled = true; b.textContent = 'Preparando…';
+    try{
+      const blob = await informePdf(list);
+      const name = (list.length > 1 ? 'Encanto prestamos' : 'Encanto ' + String(list[0].nombre || 'prestamo').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/ +/g, ' ').trim()) + ' ' + ymd(new Date()) + '.pdf';
+      if(await entregarArchivo(blob, name)) toast('PDF listo: elige Guardar en Archivos');
+    }catch(e){ toast('No se pudo crear el PDF'); }
+    b.disabled = false; b.textContent = 'Compartir PDF';
   };
 }
 /* Excel / Numbers */
