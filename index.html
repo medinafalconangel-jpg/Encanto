@@ -49,6 +49,13 @@ header .sub{color:var(--muted);font-size:13px}
 .pill{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 12px;font-size:14px;box-shadow:var(--shadow)}
 .pill b{font-variant-numeric:tabular-nums}
 .pill{white-space:nowrap}
+.pill .adot{display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:#7b8570;vertical-align:middle;position:relative;top:-1px;animation:adot 2.8s ease-in-out infinite}
+@keyframes adot{0%,100%{opacity:.45}50%{opacity:1}}
+@keyframes tflash{0%{background:color-mix(in srgb,#a9b08e 55%,var(--card))}100%{background:var(--card)}}
+.pill.flash{animation:tflash 1.4s ease-out}
+.dim{opacity:.5;transition:opacity .3s ease}
+label.dim input{pointer-events:none}
+.tstamp{font-size:12px;color:var(--muted);margin:2px 0 6px}
 .bcvbar{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .r{flex:none;max-width:48%}header .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .banner{margin:6px 0 10px;padding:10px 12px;border-radius:12px;font-size:14px;background:var(--amber-soft);color:var(--amber)}
@@ -270,7 +277,7 @@ html{scroll-behavior:smooth}
     </div>
     <div class="row">
       <button class="pill" data-act="salir" id="salirBtn" hidden>Salir</button>
-      <button class="pill" data-act="tasa" id="tasaBtn">Tasa Bs/$ <b id="tasaVal">—</b></button>
+      <button class="pill" data-act="tasa" id="tasaBtn"><i class="adot" id="tasaDot" hidden></i>Tasa Bs/$ <b id="tasaVal">—</b></button>
     </div>
   </header>
   <div id="bcvBar" class="bcvbar" hidden></div>
@@ -358,7 +365,7 @@ const NOOP = ['Vivienda (alquiler)','Educación','Salud','Personal / hogar','Pr�
 /* ---------- estado ---------- */
 const S = {
   tab:'res', mes: ymd(new Date()).slice(0,7),
-  movs:[], cli:[], tasa:0,
+  movs:[], cli:[], tasa:0, tasaAuto:true, tasaFecha:'', bcvAt:0, tasaTry:0,
   db:null, user:null, uid:null, canWrite:true,
   loaded:{movs:false,cli:false,tasa:false,prest:false}, prest:[], slow:false, err:'',
   fCaja:'', fTipo:'', q:'', qc:'',
@@ -461,7 +468,10 @@ function updateBanner(){
   else if(!S.canWrite) h = '<div class="banner">Tienes acceso solo de lectura. Pide que te compartan como colaborador para poder registrar.</div>';
   b.innerHTML = h;
   $('#fab').hidden = !S.canWrite;
-  $('#tasaVal').textContent = S.tasa ? nf.format(S.tasa) : 'definir';
+  const tv = $('#tasaVal'), nt = S.tasa ? nf.format(S.tasa) : 'definir';
+  if(tv.textContent !== nt){ const prev = tv.textContent; tv.textContent = nt; if(prev !== '—' && prev !== 'definir'){ const bt = $('#tasaBtn'); bt.classList.remove('flash'); void bt.offsetWidth; bt.classList.add('flash'); } }
+  $('#tasaDot').hidden = !(S.tasaAuto && S.tasa);
+  $('#tasaBtn').title = S.tasaAuto ? 'Se actualiza sola con el dólar del BCV' : 'Tasa manual';
   bcvPaint();
 }
 
@@ -1039,7 +1049,9 @@ function bcvPaint(){
   el.hidden = false;
   el.innerHTML = 'BCV' + (b.fecha ? ' ' + esc(b.fecha) : '') + ': <b>$ ' + nf.format(b.usd) + '</b>' + (b.eur > 0 ? ' · <b>€ ' + nf.format(b.eur) + '</b>' : '');
 }
-async function bcvFetch(){
+let bcvBusy = null, tasaBusy = false, tasaLast = 0;
+function bcvFetch(){ if(!bcvBusy) bcvBusy = bcvFetchRun().finally(() => { bcvBusy = null; }); return bcvBusy; }
+async function bcvFetchRun(){
   const get = async u => { const c = new AbortController(); const t = setTimeout(() => c.abort(), 8000); try{ const r = await fetch(u, {signal:c.signal, cache:'no-store'}); if(!r.ok) throw 0; return await r.json(); } finally { clearTimeout(t); } };
   let out = null;
   try{
@@ -1050,36 +1062,68 @@ async function bcvFetch(){
   if(!out){
     try{ const j = await get('https://bcv.today/api/rate.json'); if(Number(j.USD) > 0) out = {usd:Number(j.USD), eur:Number(j.EUR) || 0, fecha:''}; }catch(x){}
   }
-  if(out){ S.bcv = out; try{ localStorage.setItem('bcv', JSON.stringify(out)); }catch(x){} }
+  if(out){ S.bcv = out; S.bcvAt = Date.now(); try{ localStorage.setItem('bcv', JSON.stringify(out)); }catch(x){} }
   else if(!S.bcv){ try{ S.bcv = JSON.parse(localStorage.getItem('bcv') || 'null'); }catch(x){} }
   bcvPaint();
+  tasaAuto();
   return S.bcv;
 }
+/* La tasa de la app sigue sola al dólar oficial del BCV (se puede pasar a manual en «Tasa del día») */
+async function tasaAuto(){
+  const b = S.bcv;
+  if(!S.tasaAuto || !S.loaded.tasa || !b || !(b.usd > 0)) return;
+  const v = Math.round(b.usd * 10000) / 10000;
+  if(Math.abs(v - (S.tasa || 0)) < 0.00005) return;
+  S.tasa = v; updateBanner(); fill();
+  if(!S.canWrite || !S.db || tasaBusy || (tasaLast === v && Date.now() - S.tasaTry < 60000)) return;
+  tasaBusy = true; tasaLast = v; S.tasaTry = Date.now();
+  try{ await S.db.doc('config/tasa').set({valor:v, fecha:ymd(new Date()), auto:true, fuente:'BCV', por:S.uid || ''}); }catch(e){}
+  tasaBusy = false;
+}
+function bcvSchedule(){
+  const go = force => { if(document.hidden) return; if(!force && Date.now() - (S.bcvAt || 0) < 5 * 60 * 1000) return; bcvFetch(); };
+  setInterval(() => go(false), 15 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) go(false); });
+  addEventListener('online', () => go(true));
+}
+const tf2 = v => (Math.round(v * 100) / 100).toFixed(2).replace('.',',');
 function openTasa(){
-  M.f = {valor: S.tasa ? String(S.tasa).replace('.',',') : ''}; M.fields = null; M.kind = 'tasa'; M.rerender = [];
-  openSheet(1, '<h3>Tasa del día</h3><label>Bolívares por 1 dólar<input name="valor" inputmode="decimal" value="' + esc(M.f.valor) + '" placeholder="Ej. 45,50"></label>' +
-    '<div class="hint">Se usa para pasar bolívares a dólares en los totales. Cada movimiento en Bs guarda su propia tasa.</div>' +
+  M.f = {valor: S.tasa ? tf2(S.tasa) : '', auto: S.tasaAuto}; M.fields = null; M.kind = 'tasa'; M.rerender = [];
+  const stamp = () => { const b = S.bcv; return b ? 'Dólar BCV' + (b.fecha ? ' del ' + esc(b.fecha) : '') + ' · consultado a las ' + new Date(S.bcvAt || Date.now()).toLocaleTimeString('es-VE', {hour:'numeric', minute:'2-digit'}) : 'Consultando el BCV…'; };
+  openSheet(1, '<h3>Tasa del día</h3>' +
+    '<label class="chk" style="align-items:flex-start;margin:4px 0 14px"><input type="checkbox" name="auto" style="margin-top:3px"' + (S.tasaAuto ? ' checked' : '') + '><span><b style="font-weight:600">Actualizar sola con el BCV</b><br><span class="hint" style="margin:0">La app consulta el dólar oficial al abrirse y cada rato, sin que tengas que hacer nada.</span></span></label>' +
+    '<label id="tvalLbl" class="' + (S.tasaAuto ? 'dim' : '') + '">Bolívares por 1 dólar<input name="valor" inputmode="decimal" value="' + esc(M.f.valor) + '" placeholder="Ej. 45,50"' + (S.tasaAuto ? ' disabled' : '') + '></label>' +
+    '<div class="tstamp" id="tstamp">' + (S.tasaAuto ? stamp() : 'Modo manual: la tasa no cambia hasta que la cambies tú.') + '</div>' +
     '<div class="card" id="bcvBox" style="margin:6px 0 10px"><div class="hint" style="margin:0">Buscando la tasa del BCV…</div></div>' +
+    '<div class="hint">Se usa para pasar bolívares a dólares en los totales. Cada movimiento en Bs guarda su propia tasa.</div>' +
     '<div class="actions"><button class="btn sec" id="bCancel">Cancelar</button><button class="btn" id="bSave">Guardar</button></div>');
-  bcvFetch().then(b => {
+  const paintBox = b => {
     const box = $('#bcvBox'); if(!box) return;
     if(!b){ box.innerHTML = '<div class="hint" style="margin:0">No se pudo consultar el BCV. Revisa tu internet.</div>'; return; }
     box.innerHTML = '<div class="kv"><span>Dólar BCV' + (b.fecha ? ' (' + esc(b.fecha) + ')' : '') + '</span><b>Bs ' + nf.format(b.usd) + '</b></div>' +
-      (b.eur > 0 ? '<div class="kv"><span>Euro BCV</span><b>Bs ' + nf.format(b.eur) + '</b></div>' : '') +
-      '<button class="btn sec" style="width:100%;margin-top:8px" id="bUsaBcv">Usar el dólar BCV como tasa</button>';
-    const bt = $('#bUsaBcv'); if(bt) bt.onclick = () => { const i = document.querySelector('input[name="valor"]'); if(i){ i.value = String(b.usd).replace('.',','); i.dispatchEvent(new Event('input',{bubbles:true})); } M.f.valor = String(b.usd).replace('.',','); toast('Toca Guardar para aplicarla'); };
+      (b.eur > 0 ? '<div class="kv"><span>Euro BCV</span><b>Bs ' + nf.format(b.eur) + '</b></div>' : '');
+  };
+  paintBox(S.bcv);
+  bcvFetch().then(b => { paintBox(b); const t = $('#tstamp'); if(t && M.f && M.f.auto) t.innerHTML = stamp(); const i = document.querySelector('input[name="valor"]'); if(i && M.f && M.f.auto && b){ i.value = tf2(b.usd); M.f.valor = i.value; } });
+  const au = document.querySelector('input[name="auto"]');
+  au.addEventListener('change', () => {
+    const on = au.checked, i = document.querySelector('input[name="valor"]'), lb = $('#tvalLbl'), t = $('#tstamp');
+    lb.classList.toggle('dim', on); i.disabled = on;
+    if(on){ if(S.bcv){ i.value = tf2(S.bcv.usd); M.f.valor = i.value; } t.innerHTML = stamp(); }
+    else { t.textContent = 'Modo manual: la tasa no cambia hasta que la cambies tú.'; setTimeout(() => i.focus(), 60); }
   });
   $('#bCancel').onclick = () => closeSheet(1);
   $('#bSave').onclick = async () => {
     if(!S.canWrite) return toast('No tienes permiso para guardar');
-    const v = num(M.f.valor); if(!(v > 0)) return toast('Escribe una tasa válida');
+    const auto = !!M.f.auto;
+    let v = num(M.f.valor);
+    if(auto && S.bcv && S.bcv.usd > 0) v = S.bcv.usd;
+    if(!(v > 0)) return toast(auto ? 'Aún no se pudo consultar el BCV' : 'Escribe una tasa válida');
     $('#bSave').disabled = true;
-    try{ await S.db.doc('config/tasa').set({valor: Math.round(v*10000)/10000, fecha: ymd(new Date()), por: S.uid || ''}); closeSheet(1); toast('Tasa actualizada'); }
+    try{ await S.db.doc('config/tasa').set({valor: Math.round(v*10000)/10000, fecha: ymd(new Date()), auto, fuente: auto ? 'BCV' : 'manual', por: S.uid || ''}); closeSheet(1); toast(auto ? 'La tasa se actualizará sola' : 'Tasa guardada'); }
     catch(e){ $('#bSave').disabled = false; toast('No se pudo guardar'); }
   };
 }
-
-/* ---------- estado financiero del mes ---------- */
 let LAST_CIERRE = '';
 function buildCierre(mes){
   const eff = m => String(m.fechaCobro || m.fecha || '');
@@ -1234,10 +1278,11 @@ function openCierre(forzar, dir){
   h += '<h2>Pendientes hoy</h2><div class="card">' + row('Por cobrar', money(c.cobrar,'USD'), 'pend') + row('Por pagar', money(c.pagar,'USD'), 'pend') + '</div>';
   if(c.top.length) h += '<h2>Mejores clientes</h2><div class="card">' + c.top.map(t => row(esc(t.n), money(t.v,'USD'))).join('') + '</div>';
   h += '<div class="hint" style="margin-top:8px">Las compras y gastos se cuentan en el periodo en que ocurrieron. Los bolívares se pasan a dólares con la tasa de cada registro.</div>';
-  h += '</div><div class="actions"><button class="btn sec" id="bCopy">Copiar resumen</button><button class="btn" id="bClose">Cerrar</button></div>';
+  h += '<button class="btn sec small" id="bCopy" style="margin-top:12px">Copiar resumen</button></div><div class="actions"><button class="btn sec" id="bClose">Cerrar</button><button class="btn" id="bEst">Estado de resultados</button></div>';
   const sh = $('#s1');
   if(dir && !$('#m1').hidden){ sh.innerHTML = h; M.kind = 'view'; } else openSheet(1, h);
   $('#bClose').onclick = () => closeSheet(1);
+  $('#bEst').onclick = () => openEstadoExp(mes);
   $('#bCopy').onclick = async () => {
     try{ await navigator.clipboard.writeText(LAST_CIERRE); toast('Resumen copiado'); }
     catch(e){ toast('No se pudo copiar'); }
@@ -1329,11 +1374,11 @@ const XL = (() => {
   const col = i => { let s = ''; i++; while(i){ const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
   // estilos: 0 normal,1 título,2 subtítulo,3 encabezado,4 texto,5 fecha,6 $,7 Bs,8 total texto,9 total $,10 número,11 total Bs,12 sección,13 %
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<numFmts count="4"><numFmt numFmtId="164" formatCode="&quot;$&quot; #,##0.00;[Red]-&quot;$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="&quot;Bs&quot; #,##0.00;[Red]-&quot;Bs&quot; #,##0.00"/><numFmt numFmtId="166" formatCode="dd/mm/yyyy"/><numFmt numFmtId="167" formatCode="0.0%"/></numFmts>' +
+    '<numFmts count="5"><numFmt numFmtId="164" formatCode="&quot;$&quot; #,##0.00;[Red]-&quot;$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="&quot;Bs&quot; #,##0.00;[Red]-&quot;Bs&quot; #,##0.00"/><numFmt numFmtId="166" formatCode="dd/mm/yyyy"/><numFmt numFmtId="167" formatCode="0.0%"/><numFmt numFmtId="168" formatCode="#,##0.00_);(#,##0.00)"/></numFmts>' +
     '<fonts count="5"><font><sz val="11"/><color rgb="FF3A3B38"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF3A3B38"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FF454A42"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF7C8078"/><name val="Calibri"/></font></fonts>' +
     '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5F6D57"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE9EDE3"/><bgColor indexed="64"/></patternFill></fill></fills>' +
     '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE4E5DC"/></bottom><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF5F6D57"/></top><bottom/><diagonal/></border></borders>' +
-    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="14">' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="19">' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
     '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
     '<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
@@ -1348,6 +1393,11 @@ const XL = (() => {
     '<xf numFmtId="165" fontId="1" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>' +
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
     '<xf numFmtId="167" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment indent="1"/></xf>' +
+    '<xf numFmtId="168" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>' +
+    '<xf numFmtId="168" fontId="1" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>' +
+    '<xf numFmtId="167" fontId="1" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>' +
+    '<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>' +
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const serial = s => { const p = String(s).split('-').map(Number); return (Date.UTC(p[0], p[1] - 1, p[2]) - Date.UTC(1899, 11, 30)) / 86400000; };
   // hoja: {name, widths:[], rows:[[cell]], freeze:rowIndex}; cell: null | {v, s, f, d:true(fecha)}
@@ -1373,7 +1423,7 @@ const XL = (() => {
       });
       const pane = sh.freeze ? '<pane ySplit="' + sh.freeze + '" topLeftCell="A' + (sh.freeze + 1) + '" activePane="bottomLeft" state="frozen"/>' : '';
       const cols = '<cols>' + sh.widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>';
-      files.push({name:'xl/worksheets/sheet' + (n + 1) + '.xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0" showGridLines="0">' + pane + '</sheetView></sheetViews><sheetFormatPr defaultRowHeight="16"/>' + cols + '<sheetData>' + rowsXml + '</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>'});
+      files.push({name:'xl/worksheets/sheet' + (n + 1) + '.xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0">' + pane + '</sheetView></sheetViews><sheetFormatPr defaultRowHeight="16"/>' + cols + '<sheetData>' + rowsXml + '</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>'});
     });
     const names = sheets.map(s => x(s.name.slice(0,31)));
     return zip([
@@ -1466,6 +1516,7 @@ function hojaProv(per){
   return {name:'Proveedores', widths:[32,10,18,15,14], rows, freeze:4};
 }
 const EXP_OPTS = [
+  ['res','Estado de resultados','Formato contable con comparativo del período anterior'],
   ['estado','Estado financiero','Resultados, dueños, cajas y pendientes'],
   ['movs','Movimientos','Cada registro con fecha, caja y montos'],
   ['meses','Mes por mes','Ventas, gastos y ganancia de cada mes'],
@@ -1486,7 +1537,7 @@ function expFields(f){
 }
 function openExport(){
   const hoy = ymd(new Date());
-  M.f = {tipoPer: S.mes ? 'mes' : 'todo', mes: S.mes || hoy.slice(0,7), anio: (S.mes || hoy).slice(0,4), inc_estado:true, inc_movs:true, inc_meses:false, inc_clientes:false, inc_prov:false};
+  M.f = {tipoPer: S.mes ? 'mes' : 'todo', mes: S.mes || hoy.slice(0,7), anio: (S.mes || hoy).slice(0,4), inc_res:true, inc_estado:false, inc_movs:true, inc_meses:false, inc_clientes:false, inc_prov:false};
   M.fields = expFields; M.kind = 'export'; M.rerender = [];
   openSheet(1, '<h3>Exportar</h3><div id="fbody">' + expFields(M.f) + '</div>' +
     '<h2>Abrir en</h2><div class="row2"><button class="btn sec expgo" data-app="Numbers"><b>Numbers</b></button><button class="btn sec expgo" data-app="Excel"><b>Excel</b></button></div>' +
@@ -1499,6 +1550,7 @@ async function doExport(app){
   const f = M.f; if(!f) return;
   const per = f.tipoPer === 'mes' ? f.mes : f.tipoPer === 'anio' ? f.anio : '';
   const sheets = [];
+  if(f.inc_res) sheets.push(hojaResultados(per || String(new Date().getFullYear())));
   if(f.inc_estado) sheets.push(hojaEstado(per));
   if(f.inc_meses) sheets.push(hojaMeses(per));
   if(f.inc_movs) sheets.push(hojaMovs(per));
@@ -1514,6 +1566,186 @@ async function doExport(app){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
   toast('Archivo listo para ' + app);
+}
+
+/* ---------- estado de resultados (formato contable) ---------- */
+const EST_NOTAS = [
+  'Presentación basada en la NIIF para las PYMES (Sección 5), adoptada en Venezuela como VEN-NIF PYME, con base de acumulación (devengo), a partir de los registros de la aplicación de cuentas del negocio.',
+  'Moneda de presentación y funcional: dólares estadounidenses. Las operaciones en bolívares se convierten con la tasa registrada en cada operación.',
+  'Costo de ventas: el negocio no lleva control de inventarios; el costo de ventas corresponde a las compras de mercancía e insumos del período.',
+  'Los aportes y retiros del propietario, y los gastos personales o del hogar pagados por el negocio, no forman parte del resultado; se informan aparte (estado de cambios en el patrimonio).',
+  'No incluye provisión de impuesto sobre la renta ni otros impuestos. Estado elaborado por la administración, no auditado ni certificado por contador público.'
+];
+function periodoRango(per){
+  const hoy = ymd(new Date());
+  let d, h;
+  if(per.length === 4){ d = per + '-01-01'; h = per + '-12-31'; }
+  else { d = per + '-01'; h = ymd(new Date(+per.slice(0,4), +per.slice(5,7), 0)); }
+  const parcial = h > hoy; if(parcial) h = hoy;
+  return {d, h, parcial};
+}
+function resultados(d, h){
+  const o = {ventas:0, nVentas:0, compras:0, gastos:{}, gastosT:0, retiros:0, aportes:0};
+  S.movs.forEach(m => {
+    const f = String(m.fecha || ''); if(f < d || f > h) return;
+    if(m.tipo === 'venta'){ o.ventas += usd(m); o.nVentas++; }
+    else if(m.tipo === 'compra') o.compras += usd(m);
+    else if(m.tipo === 'gasto' && NOOP.indexOf(m.cat) < 0){ const k = m.cat || 'Otros'; const v = usd(m); o.gastos[k] = (o.gastos[k] || 0) + v; o.gastosT += v; }
+    if(esRetiro(m)) o.retiros += usd(m);
+    else if(m.tipo === 'aporte') o.aportes += usd(m);
+  });
+  o.bruta = o.ventas - o.compras; o.neto = o.bruta - o.gastosT;
+  return o;
+}
+function estadoModel(per){
+  const r = periodoRango(per), esA = per.length === 4;
+  const prevPer = esA ? String(+per - 1) : (+per.slice(0,4) - 1) + per.slice(4);
+  let pd, ph;
+  if(r.parcial){
+    const y0 = +per.slice(0,4) - 1; pd = y0 + r.d.slice(4); ph = y0 + r.h.slice(4);
+    if(ph.slice(5) === '02-29') ph = y0 + '-02-28';
+  } else { const q = periodoRango(prevPer); pd = q.d; ph = q.h; }
+  const A = resultados(r.d, r.h), B = resultados(pd, ph);
+  const cats = Array.from(new Set(Object.keys(A.gastos).concat(Object.keys(B.gastos)))).sort((x, y) => (A.gastos[y] || 0) - (A.gastos[x] || 0) || (B.gastos[y] || 0) - (B.gastos[x] || 0));
+  const fl = f => { const p = f.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('es-VE', {day:'numeric', month:'long', year:'numeric'}); };
+  const titulo = r.parcial ? 'Por el período del ' + fl(r.d) + ' al ' + fl(r.h) : (esA ? 'Por el año terminado el ' : 'Por el mes terminado el ') + fl(r.h);
+  return {per, prevPer, r, A, B, cats, esA, titulo, lblA: mlabel(per), lblB: mlabel(prevPer)};
+}
+function hojaResultados(per){
+  const E = estadoModel(per), A = E.A, B = E.B, rows = [];
+  rows.push([{v:'Encanto Flores y Detalles', s:1}]);
+  rows.push([{v:'Estado de resultados', s:12}]);
+  rows.push([{v:E.titulo, s:2}]);
+  rows.push([{v:'(Expresado en dólares estadounidenses — USD)' + (E.r.parcial ? ' · El comparativo cubre el mismo período del año anterior.' : ''), s:2}]);
+  rows.push([]);
+  rows.push([{v:'Concepto', s:3}, {v:E.lblA, s:18}, {v:'% s/ingresos', s:18}, {v:E.lblB + (E.r.parcial ? ' (mismo período)' : ''), s:18}, {v:'% s/ingresos', s:18}]);
+  const rv = rows.length + 1;
+  const line = (lab, a, b, o) => {
+    o = o || {}; const r = rows.length + 1, tot = !!o.tot, ns = tot ? 16 : 15, ps = tot ? 17 : 13;
+    rows.push([{v:lab, s: tot ? 8 : (o.ind ? 14 : 4)},
+      o.fa ? {f:o.fa, v:a, s:ns} : {v:a, s:ns}, {f:'IF(B' + rv + '=0,0,B' + r + '/B' + rv + ')', v:A.ventas ? a / A.ventas : 0, s:ps},
+      o.fb ? {f:o.fb, v:b, s:ns} : {v:b, s:ns}, {f:'IF(D' + rv + '=0,0,D' + r + '/D' + rv + ')', v:B.ventas ? b / B.ventas : 0, s:ps}]);
+    return r;
+  };
+  const rVen = line('Ingresos de actividades ordinarias (ventas)', A.ventas, B.ventas);
+  const rCos = line('Costo de ventas', -A.compras, -B.compras);
+  const rBru = line('Utilidad bruta', A.bruta, B.bruta, {tot:1, fa:'B' + rVen + '+B' + rCos, fb:'D' + rVen + '+D' + rCos});
+  rows.push([{v:'Gastos de operación', s:12}]);
+  const g0 = rows.length + 1;
+  E.cats.forEach(k => line(k, -(A.gastos[k] || 0), -(B.gastos[k] || 0), {ind:1}));
+  if(!E.cats.length) line('Sin gastos registrados', 0, 0, {ind:1});
+  const g1 = rows.length;
+  const rGas = line('Total gastos de operación', -A.gastosT, -B.gastosT, {tot:1, fa:'SUM(B' + g0 + ':B' + g1 + ')', fb:'SUM(D' + g0 + ':D' + g1 + ')'});
+  const rOp = line('Resultado de operación', A.neto, B.neto, {tot:1, fa:'B' + rBru + '+B' + rGas, fb:'D' + rBru + '+D' + rGas});
+  const rRes = line('Resultado del período (utilidad / pérdida neta)', A.neto, B.neto, {tot:1, fa:'B' + rOp, fb:'D' + rOp});
+  rows.push([]);
+  rows.push([{v:'Movimientos del propietario (no forman parte del resultado)', s:12}]);
+  const rAp = line('Aportes del propietario', A.aportes, B.aportes, {ind:1});
+  const rRe = line('Retiros del propietario', -A.retiros, -B.retiros, {ind:1});
+  line('Variación neta del patrimonio del período', A.neto + A.aportes - A.retiros, B.neto + B.aportes - B.retiros,
+    {tot:1, fa:'B' + rRes + '+B' + rAp + '+B' + rRe, fb:'D' + rRes + '+D' + rAp + '+D' + rRe});
+  rows.push([]);
+  rows.push([{v:'Notas', s:12}]);
+  EST_NOTAS.forEach((n, i) => { let ln = ''; ((i + 1) + '. ' + n).split(' ').forEach(w => { if((ln + ' ' + w).length > 118 && ln){ rows.push([{v:ln, s:2}]); ln = '   ' + w; } else ln = ln ? ln + ' ' + w : w; }); if(ln) rows.push([{v:ln, s:2}]); });
+  rows.push([]); rows.push([]);
+  rows.push([{v:'Elaborado por: ______________________', s:4}, {s:4}, {s:4}, {v:'Revisado por: ______________________', s:4}]);
+  return {name:'Estado de resultados', widths:[52,18,13,26,13], rows, freeze:6};
+}
+async function estadoPdf(per){
+  const E = estadoModel(per), A = E.A, B = E.B;
+  const jpg = await logoJpeg(), d = PDF.doc(), M = 40, CW = 515, BOT = 790;
+  const eA = 370, eP = 420, eB = 505, eQ = 555;
+  let y = M;
+  const newPage = () => { d.add(); y = M; };
+  const need = h => { if(y + h > BOT) newPage(); };
+  const acc = v => { const t = nf.format(Math.abs(v)); return v < -0.004 ? '(' + t + ')' : t; };
+  const pc = (v, base) => base > 0 ? (v < -0.004 ? '(' + nf.format(Math.abs(v / base * 100)) + ')' : nf.format(v / base * 100)) + ' %' : '—';
+  newPage();
+  if(jpg){ const lh = 50, lw = lh * jpg.w / jpg.h; d.image(M + CW / 2 - lw / 2, y, lw, lh); y += lh + 12; }
+  d.text(M + CW / 2, y + 12, 'ENCANTO FLORES Y DETALLES', {size:13, bold:true, align:'center', color:'#3a3b38'}); y += 20;
+  d.text(M + CW / 2, y + 10, 'Estado de resultados', {size:11, bold:true, align:'center', color:'#5f6d57'}); y += 16;
+  d.text(M + CW / 2, y + 9, E.titulo, {size:9, align:'center', color:'#454a42'}); y += 13;
+  d.text(M + CW / 2, y + 9, '(Expresado en dólares estadounidenses — USD)', {size:8, align:'center', color:'#7c8078'}); y += 16;
+  d.line(M, y, M + CW, y, '#5f6d57', 1.5); y += 12;
+  d.rect(M, y, CW, 28, '#5f6d57');
+  d.text(M + 6, y + 17, 'Concepto', {size:8, bold:true, color:'#ffffff'});
+  d.text(eA - 6, y + 12, E.lblA, {size:8, bold:true, color:'#ffffff', align:'right'});
+  d.text(eB - 6, y + 12, E.lblB, {size:8, bold:true, color:'#ffffff', align:'right'});
+  if(E.r.parcial){ d.text(eA - 6, y + 22, 'al ' + fdl(E.r.h), {size:6.5, color:'#e4e5dc', align:'right'}); d.text(eB - 6, y + 22, 'mismo período', {size:6.5, color:'#e4e5dc', align:'right'}); }
+  d.text(eP - 6, y + 17, '% ingresos', {size:7, bold:true, color:'#ffffff', align:'right'});
+  d.text(eQ - 6, y + 17, '% ingresos', {size:7, bold:true, color:'#ffffff', align:'right'});
+  y += 28;
+  const row = (lab, a, b, o) => {
+    o = o || {}; need(20); const h = 17;
+    if(o.fill) d.rect(M, y, CW, h, o.fill);
+    if(o.top) d.line(M, y, M + CW, y, '#5f6d57', .8);
+    d.text(M + 6 + (o.ind ? 14 : 0), y + 11.5, lab, {size:8.5, bold:o.bold, color:'#2f312d'});
+    if(a != null){ d.text(eA - 6, y + 11.5, acc(a), {size:8.5, bold:o.bold, align:'right'}); d.text(eP - 6, y + 11.5, pc(a, A.ventas), {size:7.5, color:'#7c8078', align:'right'}); }
+    if(b != null){ d.text(eB - 6, y + 11.5, acc(b), {size:8.5, bold:o.bold, align:'right', color:'#454a42'}); d.text(eQ - 6, y + 11.5, pc(b, B.ventas), {size:7.5, color:'#7c8078', align:'right'}); }
+    y += h; d.line(M, y, M + CW, y, '#e4e5dc', .5);
+    if(o.dbl){ d.line(M, y, M + CW, y, '#5f6d57', 1); d.line(M, y + 2, M + CW, y + 2, '#5f6d57', 1); y += 2; }
+  };
+  row('Ingresos de actividades ordinarias (ventas)', A.ventas, B.ventas, {bold:1});
+  row('Costo de ventas', -A.compras, -B.compras);
+  row('Utilidad bruta', A.bruta, B.bruta, {bold:1, fill:'#f4f5ef', top:1});
+  row('Gastos de operación', null, null, {bold:1});
+  E.cats.forEach(k => row(k, -(A.gastos[k] || 0), -(B.gastos[k] || 0), {ind:1}));
+  if(!E.cats.length) row('Sin gastos registrados', 0, 0, {ind:1});
+  row('Total gastos de operación', -A.gastosT, -B.gastosT, {bold:1, fill:'#f4f5ef', top:1});
+  row('Resultado de operación', A.neto, B.neto, {bold:1});
+  row('RESULTADO DEL PERÍODO (utilidad / pérdida neta)', A.neto, B.neto, {bold:1, fill:'#e8ebdf', top:1, dbl:1});
+  need(90); y += 16;
+  d.text(M, y, 'MOVIMIENTOS DEL PROPIETARIO (NO FORMAN PARTE DEL RESULTADO)', {size:7.5, bold:true, color:'#5f6d57'}); y += 6;
+  row('Aportes del propietario', A.aportes, B.aportes, {ind:1});
+  row('Retiros del propietario', -A.retiros, -B.retiros, {ind:1});
+  row('Variación neta del patrimonio del período', A.neto + A.aportes - A.retiros, B.neto + B.aportes - B.retiros, {bold:1, fill:'#f4f5ef', top:1});
+  need(40); y += 18;
+  d.text(M, y, 'NOTAS', {size:7.5, bold:true, color:'#5f6d57'}); y += 4;
+  EST_NOTAS.forEach((n, i) => { d.wrap((i + 1) + '. ' + n, CW, 7.5, false).forEach(l => { need(12); y += 10; d.text(M, y, l, {size:7.5, color:'#5c5f58'}); }); y += 2; });
+  need(70); y += 40;
+  d.line(M, y, M + 190, y, '#7c8078', .7); d.line(M + CW - 190, y, M + CW, y, '#7c8078', .7);
+  d.text(M, y + 11, 'Elaborado por', {size:8, color:'#5c5f58'});
+  d.text(M + CW - 190, y + 11, 'Revisado por (Contador Público)', {size:8, color:'#5c5f58'});
+  const n = d.count(), hoyTxt = new Date().toLocaleDateString('es-VE', {day:'numeric', month:'long', year:'numeric'});
+  for(let i = 0; i < n; i++){ d.use(i); d.line(M, 812, M + CW, 812, '#e4e5dc', .5);
+    d.text(M, 825, 'Encanto Flores y Detalles · Estado de resultados · Generado el ' + hoyTxt, {size:7.5, color:'#a3a69d'});
+    d.text(M + CW, 825, 'Página ' + (i + 1) + ' de ' + n, {size:7.5, color:'#a3a69d', align:'right'}); }
+  return d.build(jpg, 'Estado de resultados - Encanto - ' + E.lblA);
+}
+function openEstadoExp(per, dir){
+  const hoy = ymd(new Date());
+  per = per || S.mes || hoy.slice(0,7);
+  const E = estadoModel(per), A = E.A, esA = E.esA;
+  const prevP = esA ? String(+per - 1) : shiftMes(per, -1), nextP = esA ? String(+per + 1) : shiftMes(per, 1);
+  const hoyP = esA ? hoy.slice(0,4) : hoy.slice(0,7);
+  const minP = S.movs.reduce((a, m) => { const f = String(m.fecha || ''); return f && f < a ? f : a; }, '9999');
+  const canPrev = prevP >= minP.slice(0, esA ? 4 : 7), canNext = nextP <= hoyP;
+  const row = (a, b, cls) => '<div class="kv"><span>' + a + '</span><b class="' + (cls || '') + '">' + b + '</b></div>';
+  const sg = v => (v < -0.004 ? '− ' : '') + money(Math.abs(v), 'USD');
+  M.kind = 'view'; M.est = per;
+  const h = '<div class="cnav"><button class="iconbtn" data-act="estnav" data-dir="r" data-id="' + prevP + '"' + (canPrev ? '' : ' disabled') + ' aria-label="Anterior">‹</button>' +
+    '<div class="ct" style="cursor:default"><div class="lbl">Estado de resultados</div><b>' + esc(esA ? per : mlabel(per)) + '</b></div>' +
+    '<button class="iconbtn" data-act="estnav" data-dir="l" data-id="' + nextP + '"' + (canNext ? '' : ' disabled') + ' aria-label="Siguiente">›</button></div>' +
+    '<div class="seg cseg"><button class="chip ' + (esA ? '' : 'on') + '" data-act="estnav" data-id="' + (esA ? (per === hoy.slice(0,4) ? hoy.slice(0,7) : per + '-12') : per) + '">Mes</button><button class="chip ' + (esA ? 'on' : '') + '" data-act="estnav" data-id="' + per.slice(0,4) + '">Año</button></div>' +
+    '<div class="cbody' + (dir ? ' sl-' + dir : '') + '"><div class="hint" style="margin:2px 0 10px">' + esc(E.titulo) + '. Se compara con ' + esc(E.lblB) + (E.r.parcial ? ' (mismo período)' : '') + '.</div>' +
+    '<div class="card">' + row('Ingresos (ventas)', money(A.ventas, 'USD'), 'pos') + row('Costo de ventas', sg(-A.compras, 'USD')) +
+    row('Utilidad bruta', sg(A.bruta), A.bruta < 0 ? 'neg' : '') + row('Gastos de operación', sg(-A.gastosT)) +
+    row('Resultado del período', sg(A.neto), A.neto < 0 ? 'neg' : 'pos') + '</div>' +
+    '<h2>Exportar</h2><div class="row2"><button class="btn expgo" data-fmt="pdf"><b>PDF</b></button><button class="btn sec expgo" data-fmt="xlsx"><b>Excel · Numbers</b></button></div>' +
+    '<div class="hint" style="margin-top:8px">El PDF sale listo para imprimir o enviar. El Excel trae las fórmulas para que puedas ajustarlo. En el menú que aparece elige «Guardar en Archivos» o la app.</div></div>' +
+    '<div class="actions"><button class="btn sec" id="bCancel">Cerrar</button></div>';
+  const sh = $('#s1');
+  if(dir && !$('#m1').hidden){ sh.innerHTML = h; M.kind = 'view'; M.est = per; } else { openSheet(1, h); M.kind = 'view'; M.est = per; }
+  $('#bCancel').onclick = () => closeSheet(1);
+  document.querySelectorAll('.expgo').forEach(b => b.onclick = async () => {
+    const all = document.querySelectorAll('.expgo'), lab = b.innerHTML; all.forEach(x => x.disabled = true); b.innerHTML = '<b>Preparando…</b>';
+    try{
+      const base = 'Encanto Estado de resultados ' + mlabel(per);
+      if(b.dataset.fmt === 'pdf'){ const blob = await estadoPdf(per); if(await entregarArchivo(blob, base + '.pdf')) toast('PDF listo'); }
+      else { const blob = XL.build([hojaResultados(per)]); if(await entregarArchivo(blob, base + '.xlsx')) toast('Archivo listo'); }
+    }catch(e){ toast('No se pudo crear el archivo'); }
+    all.forEach(x => x.disabled = false); b.innerHTML = lab;
+  });
 }
 
 /* ---------- préstamos ---------- */
@@ -1988,6 +2220,7 @@ document.addEventListener('click', e => {
     case 'exportar': openExport(); break;
     case 'exper': if(M.f && M.kind === 'export'){ M.f.tipoPer = id; $('#fbody').innerHTML = expFields(M.f); } break;
     case 'cierrenav': openCierre(id, el.dataset.dir || 'f'); break;
+    case 'estnav': openEstadoExp(id, el.dataset.dir || 'f'); break;
     case 'importar': { const fi = $('#impFile'); if(fi){ fi.value=''; fi.click(); } break; }
     case 'salir': askConfirm('¿Cerrar sesión en este teléfono?','Salir').then(ok => { if(ok && S.user && S.user.signOut) S.user.signOut().then(() => location.reload()); }); break;
     case 'gocaja': S.fCaja = id; S.mes = ''; setTab('mov'); break;
@@ -2133,8 +2366,10 @@ async function init(){
   try{ S.bcv = JSON.parse(localStorage.getItem('bcv') || 'null'); }catch(x){}
   bcvFetch();
   S.db.doc('config/tasa').onSnapshot(snap => {
-    S.tasa = snap.exists ? (Number((snap.data() || {}).valor) || 0) : 0; S.loaded.tasa = true; fill();
+    const td = snap.exists ? (snap.data() || {}) : {};
+    S.tasa = Number(td.valor) || 0; S.tasaAuto = td.auto !== false; S.tasaFecha = td.fecha || ''; S.loaded.tasa = true; fill(); tasaAuto();
   }, onErr);
+  bcvSchedule();
 }
 if('serviceWorker' in navigator && !window.__MOCK_BACKEND__ && /^https:|^http:\/\/localhost/.test(location.href)){
   navigator.serviceWorker.register('sw.js').catch(() => {});
