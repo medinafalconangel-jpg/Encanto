@@ -145,6 +145,9 @@ a{color:var(--rose)}
 #splash .spbar{width:120px;height:3px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:18px;opacity:0;animation:rise .5s ease .7s forwards}
 #splash .spbar i{display:block;height:100%;width:40%;border-radius:3px;background:var(--moss);animation:spload 1.1s ease-in-out infinite}
 @keyframes spload{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+
+.loginlogo{text-align:center;margin:4px 0 14px}.loginlogo img{width:220px;max-width:80%;height:auto}
+@media (prefers-color-scheme:dark){.loginlogo{background:#f6f5f0;border-radius:18px;padding:16px 10px}.loginlogo img{width:200px}#loginBox::before{display:none}}
 @media (prefers-color-scheme:dark){#splash .splogo{background:#f6f5f0;border-radius:18px;padding:14px 18px}}
 
 #splash .fl{width:132px;height:132px}
@@ -2737,7 +2740,7 @@ function authMsg(x){
 function showLogin(auth, A){
   return new Promise(resolve => {
     $('#login').hidden = false;
-    $('#loginBox').innerHTML = '<div style="text-align:center;margin:4px 0 14px"><img src="logo.png" alt="Encanto flores &amp; detalles" style="width:220px;max-width:80%;height:auto"></div>' + '<div class="hint">Entra con tu correo y contraseña.</div>' +
+    $('#loginBox').innerHTML = '<div class="loginlogo"><img src="logo.png" alt="Encanto flores &amp; detalles"></div>' + '<div class="hint">Entra con tu correo y contraseña.</div>' +
       '<label>Correo<input id="lEmail" type="email" autocomplete="username" autocapitalize="none" autocorrect="off"></label>' +
       '<label>Contraseña<input id="lPass" type="password" autocomplete="current-password"></label>' +
       '<div id="lErr" class="hint"></div>' +
