@@ -591,6 +591,8 @@ function setTab(t){
   }).catch(() => {});
 }
 function setTabNow(t){
+  if(S.tab === 'mov' && t !== 'mov'){ S.q = ''; S.fTipo = ''; S.fCaja = ''; }
+  if(S.tab === 'cli' && t !== 'cli') S.qc = '';
   S.tab = t;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   buildShell();
@@ -870,6 +872,7 @@ $('#s1').addEventListener('input', e => {
   if(!M.f || !e.target.name) return;
   M.f[e.target.name] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if(e.target.name === 'monto') M.f.montoEdit = true;
+  if(e.target.name === 'tasa') M.f.tasaEdit = true;
   if(M.kind === 'cambio') { const hh = $('#cambioHint'); if(hh) hh.innerHTML = cambioHint(M.f); }
   if(M.kind === 'cuadrar') { const hh = $('#cuadHint'); if(hh) hh.innerHTML = cuadrarHint(M.f); }
 });
@@ -946,7 +949,7 @@ function openMov(opts){
   if(old && old.tipo === 'cambio'){ return openCambioView(old); }
   const tasaTxt = S.tasa ? String(S.tasa).replace('.',',') : '';
   const f = old ? {
-    tipo: old.tipo, fecha: old.fecha, pagado: old.pagado !== false, vence: old.vence || '',
+    tipo: old.tipo, fecha: old.fecha, pagado: old.pagado !== false, vence: old.vence || '', tasaEdit: true,
     caja: old.caja || 'zelle', moneda: old.moneda || 'USD', monto: String(old.monto).replace('.',','),
     tasa: old.tasa ? String(old.tasa).replace('.',',') : tasaTxt,
     clienteId: old.clienteId || '', clienteNuevo: '', tercero: old.tercero || '', cat: old.cat || 'Otros', desc: old.desc || '',
@@ -2007,6 +2010,28 @@ async function openBkItem(id){
   const r = $('#biR'); if(r) r.onclick = async () => { try{ const d = await leerRespaldo(it); closeSheet(2); setTimeout(() => restaurarDatos(d, 'del ' + fdl(it.fecha)), 280); }catch(e){ toast('No se pudo leer la copia'); } };
 }
 
+/* ---------- formularios: no arrastrar datos viejos ---------- */
+function syncTasaForm(){
+  if(M.kind !== 'mov' || !M.f || M.f.tasaEdit || !S.tasa) return;
+  const nv = String(S.tasa).replace('.', ',');
+  if(M.f.tasa === nv) return;
+  M.f.tasa = nv; const i = document.querySelector('#fbody input[name="tasa"]'); if(i) i.value = nv;
+}
+const FORMS_BORRABLES = ['mov','cobrar','cli','cuadrar','pre','pago','ren','tasa','calc','catalogo'];
+function descartarFormularios(){
+  if(!$('#m2').hidden) closeSheet(2);
+  if(!$('#m1').hidden && FORMS_BORRABLES.indexOf(M.kind) >= 0) closeSheet(1);
+}
+(() => {
+  let oculta = 0;
+  document.addEventListener('visibilitychange', () => {
+    if(document.hidden){ oculta = Date.now(); return; }
+    if(oculta && Date.now() - oculta > 5 * 60 * 1000) descartarFormularios();
+    oculta = 0;
+  });
+  window.addEventListener('pageshow', e => { if(e.persisted) descartarFormularios(); });
+})();
+
 /* ---------- alertas de cobros y pagos ---------- */
 const PLAZO_DIAS = 15;
 const diasEntre = (a, b) => Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 864e5);
@@ -2827,7 +2852,7 @@ async function init(){
   bcvFetch();
   S.db.doc('config/tasa').onSnapshot(snap => {
     const td = snap.exists ? (snap.data() || {}) : {};
-    S.tasa = Number(td.valor) || 0; S.tasaAuto = td.auto !== false; S.tasaFecha = td.fecha || ''; S.loaded.tasa = true; fill(); tasaAuto();
+    S.tasa = Number(td.valor) || 0; S.tasaAuto = td.auto !== false; S.tasaFecha = td.fecha || ''; S.loaded.tasa = true; fill(); syncTasaForm(); tasaAuto();
   }, onErr);
   S.db.doc('config/cierres').onSnapshot(snap => { const d = snap.exists ? (snap.data() || {}) : {}; S.cierres = d.meses || {}; S.loaded.cierres = true; fill(); }, onErr);
   S.db.doc('config/respaldo').onSnapshot(snap => { const d = snap.exists ? (snap.data() || {}) : {}; S.bk = {ultimo: d.ultimo || '', lista: d.lista || []}; S.loaded.bk = true; if(M.kind === 'respaldo'){ const l = $('#bkList'); if(l) l.innerHTML = bkLista(); const u = $('#bkUlt'); if(u) u.textContent = S.bk.ultimo ? fdl(S.bk.ultimo) + ' · ' + haceTxt(S.bk.ultimo) : 'nunca'; } setTimeout(bkCheck, 5000); }, onErr);
