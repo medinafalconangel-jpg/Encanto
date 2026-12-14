@@ -54,6 +54,11 @@ header .sub{color:var(--muted);font-size:13px}
 @keyframes tflash{0%{background:color-mix(in srgb,#a9b08e 55%,var(--card))}100%{background:var(--card)}}
 .pill.flash{animation:tflash 1.4s ease-out}
 .dim{opacity:.5;transition:opacity .3s ease}
+.fld{margin-bottom:10px}.fl{font-size:13px;color:var(--muted);margin-bottom:4px}
+.selbtn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);transition:border-color .2s,transform .12s}
+.selbtn:active{transform:scale(.985)}.selbtn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.selbtn .ph{color:var(--muted)}.selbtn i{font-style:normal;font-size:13px;color:var(--muted);flex:none}
+.pbar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:14px}.pbar i{display:block;height:100%;width:0;background:var(--green);border-radius:6px;transition:width .3s ease}
+.epi.on{border-color:var(--green)}.lockbox.on{border-color:var(--green)}
 label.dim input{pointer-events:none}
 .tstamp{font-size:12px;color:var(--muted);margin:2px 0 6px}
 .bcvbar{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -365,7 +370,7 @@ const NOOP = ['Vivienda (alquiler)','Educación','Salud','Personal / hogar','Pr�
 /* ---------- estado ---------- */
 const S = {
   tab:'res', mes: ymd(new Date()).slice(0,7),
-  movs:[], cli:[], tasa:0, tasaAuto:true, tasaFecha:'', bcvAt:0, tasaTry:0,
+  movs:[], cli:[], tasa:0, tasaAuto:true, cierres:{}, bk:{ultimo:'', lista:[]}, bkChecked:false, tasaFecha:'', bcvAt:0, tasaTry:0,
   db:null, user:null, uid:null, canWrite:true,
   loaded:{movs:false,cli:false,tasa:false,prest:false}, prest:[], slow:false, err:'',
   fCaja:'', fTipo:'', q:'', qc:'',
@@ -606,6 +611,7 @@ function fillRes(){
        '<button class="btn" style="width:100%" data-act="cierre">Ver estado del mes ▾</button>' +
        '<button class="btn" style="width:100%;margin-top:8px" data-act="cierreanio">Ver estado del año ▾</button>' +
        '<div class="row2" style="margin-top:8px">' + (S.canWrite ? '<button class="btn sec" data-act="cuadrar">Cuadrar caja</button>' : '<span></span>') + '<button class="btn sec" data-act="exportar">Exportar</button></div>' +
+       '<button class="btn sec" style="width:100%;margin-top:8px" data-act="respaldo">Respaldo y seguridad</button>' +
        (S.canWrite ? '<button class="btn" style="width:100%;margin-top:8px;background:transparent;color:var(--muted);border:1px solid var(--line)" data-act="importar">Importar historial (archivo)</button><input type="file" id="impFile" accept=".json,application/json" hidden>' : '') + '</div>';
 
   const last = sorted(S.movs).slice(0,6);
@@ -619,7 +625,7 @@ function fillRes(){
 /* ---------- Movimientos ---------- */
 function fillMov(){
   const list = $('#movList'); if(!list) return;
-  $('#movMes').textContent = mlabel(S.mes);
+  $('#movMes').textContent = mlabel(S.mes) + (S.mes && S.cierres[S.mes] ? ' · cerrado' : '');
   $('#mesTodo').classList.toggle('on', !S.mes);
   $('#mesTodo').textContent = S.mes ? 'Todo' : 'Mes';
   $('#cajaChips').innerHTML =
@@ -633,8 +639,7 @@ function fillMov(){
     else if(S.fCaja && m.caja !== S.fCaja) return false;
     if(S.fTipo && m.tipo !== S.fTipo) return false;
     if(q){
-      const hay = [m.desc, m.tercero, cliName(m), m.cat, (TIPOS[m.tipo]||{}).n].join(' ').toLowerCase();
-      if(hay.indexOf(q) < 0) return false;
+      if(!coincide([m.desc, m.tercero, cliName(m), m.cat, (TIPOS[m.tipo]||{}).n].join(' '), q)) return false;
     }
     return true;
   });
@@ -679,7 +684,7 @@ function fillProv(){
   const list = $('#cliList'); if(!list) return;
   const q = S.qc.trim().toLowerCase();
   const all = provStats();
-  const rows = all.filter(p => !q || p.k.indexOf(q) >= 0).sort((a,b) => b.total - a.total);
+  const rows = all.filter(p => !q || coincide(p.n, q)).sort((a,b) => b.total - a.total);
   if(!rows.length){ list.innerHTML = '<div class="empty">' + (all.length ? 'Ningún proveedor coincide.' : 'Aún no hay proveedores. Aparecen solos cuando registras una compra con el nombre del proveedor.') + '</div>'; return; }
   const tot = rows.reduce((a,p) => a + p.total, 0), deb = rows.reduce((a,p) => a + p.pend, 0);
   list.innerHTML = '<div class="hint" style="margin:0 2px 8px">Total comprado: <b>' + money(tot,'USD') + '</b>' + (deb > 0 ? ' · les debes <b class="pend">' + money(deb,'USD') + '</b>' : '') + '</div><div class="list">' + rows.map(p =>
@@ -722,7 +727,7 @@ function fillCli(){
   if(S.cliVista === 'prov') return fillProv();
   const list = $('#cliList'); if(!list) return;
   const q = S.qc.trim().toLowerCase();
-  const rows = S.cli.filter(c => !q || (c.nombre + ' ' + (c.telefono||'') + ' ' + (c.notas||'')).toLowerCase().indexOf(q) >= 0)
+  const rows = S.cli.filter(c => !q || coincide(c.nombre + ' ' + (c.telefono||'') + ' ' + (c.notas||''), q))
                     .sort((a,b) => String(a.nombre).localeCompare(String(b.nombre),'es'));
   if(!rows.length){
     list.innerHTML = '<div class="empty">' + (S.cli.length ? 'Ningún cliente coincide.' : 'Aún no hay clientes. Agrégalos aquí o al registrar una venta.') + '</div>';
@@ -818,15 +823,12 @@ function movFields(f){
   if(moneda === 'VES') h += '<label>Tasa Bs por $<input name="tasa" inputmode="decimal" placeholder="Ej. 45,50" value="' + esc(f.tasa) + '"></label>';
   h += '</div>';
   if(f.tipo === 'venta'){
-    h += '<label>Cliente<select name="clienteId"><option value="">Sin cliente (mostrador)</option>' +
-         S.cli.slice().sort((a,b) => String(a.nombre).localeCompare(String(b.nombre),'es')).map(c => '<option value="' + esc(c.id) + '"' + (f.clienteId === c.id ? ' selected' : '') + '>' + esc(c.nombre) + '</option>').join('') +
-         '<option value="__nuevo"' + (f.clienteId === '__nuevo' ? ' selected' : '') + '>+ Cliente nuevo…</option></select></label>';
+    const cc = cliById(f.clienteId);
+    h += '<div class="fld"><div class="fl">Cliente</div><button type="button" class="selbtn" data-act="pickcli"><span>' + (f.clienteId === '__nuevo' ? 'Cliente nuevo' : cc ? esc(cc.nombre) : 'Sin cliente (mostrador)') + '</span><i>Buscar ›</i></button></div>';
     if(f.clienteId === '__nuevo') h += '<label>Nombre del cliente nuevo<input name="clienteNuevo" value="' + esc(f.clienteNuevo) + '" autocomplete="off"></label>';
   }
   if(f.tipo === 'compra'){
-    const provs = Array.from(new Set(S.movs.filter(m => m.tipo === 'compra' && m.tercero).map(m => m.tercero)));
-    h += '<label>Proveedor<input name="tercero" list="provList" value="' + esc(f.tercero) + '" autocomplete="off"></label>' +
-         '<datalist id="provList">' + provs.map(p => '<option value="' + esc(p) + '">').join('') + '</datalist>';
+    h += '<div class="fld"><div class="fl">Proveedor</div><button type="button" class="selbtn" data-act="pickprov"><span' + (f.tercero ? '' : ' class="ph"') + '>' + (f.tercero ? esc(f.tercero) : 'Elegir o escribir…') + '</span><i>Buscar ›</i></button></div>';
   }
   if(f.tipo === 'gasto'){
     h += '<label>Categoría<select name="cat">' + CATS.map(c => '<option' + (f.cat === c ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></label>';
@@ -873,6 +875,7 @@ async function saveMov(old){
   if(!S.canWrite) return toast('No tienes permiso para guardar');
   const f = M.f; const btn = $('#bSave');
   if(!f.fecha) return toast('Falta la fecha');
+  if(bloqueado(f.fecha) || (old && bloqueado(old.fecha))) return;
   btn.disabled = true;
   try{
     if(f.tipo === 'cambio'){
@@ -923,6 +926,7 @@ async function saveMov(old){
   }
 }
 async function delMov(ids){
+  if(ids.some(id => { const m = S.movs.find(x => x.id === id); return m && bloqueado(m.fecha); })) return;
   try{
     for(const id of ids) await S.db.collection('movs').doc(id).delete();
     closeSheet(1); toast('Eliminado');
@@ -980,6 +984,7 @@ function openCobrar(id){
   $('#bSave').onclick = async () => {
     if(!S.canWrite) return toast('No tienes permiso para guardar');
     const monto = num(f.monto); if(!(monto > 0)) return toast('Escribe el monto');
+    if(bloqueado(f.fecha) || (Math.abs(monto - (m.monto || 0)) > 0.004 && bloqueado(m.fecha))) return;
     const c = CAJAS[f.caja]; let tasa = m.tasa || null;
     if(c.m === 'VES'){ const t = num(f.tasa); tasa = t > 0 ? t : (S.tasa || null); if(!tasa) return toast('Escribe la tasa Bs por $'); }
     else if(m.moneda === 'VES'){ tasa = m.tasa || S.tasa || null; }
@@ -1278,11 +1283,12 @@ function openCierre(forzar, dir){
   h += '<h2>Pendientes hoy</h2><div class="card">' + row('Por cobrar', money(c.cobrar,'USD'), 'pend') + row('Por pagar', money(c.pagar,'USD'), 'pend') + '</div>';
   if(c.top.length) h += '<h2>Mejores clientes</h2><div class="card">' + c.top.map(t => row(esc(t.n), money(t.v,'USD'))).join('') + '</div>';
   h += '<div class="hint" style="margin-top:8px">Las compras y gastos se cuentan en el periodo en que ocurrieron. Los bolívares se pasan a dólares con la tasa de cada registro.</div>';
-  h += '<button class="btn sec small" id="bCopy" style="margin-top:12px">Copiar resumen</button></div><div class="actions"><button class="btn sec" id="bClose">Cerrar</button><button class="btn" id="bEst">Estado de resultados</button></div>';
+  h += lockHtml(mes) + '<button class="btn sec small" id="bCopy" style="margin-top:12px">Copiar resumen</button></div><div class="actions"><button class="btn sec" id="bClose">Cerrar</button><button class="btn" id="bEst">Estado de resultados</button></div>';
   const sh = $('#s1');
   if(dir && !$('#m1').hidden){ sh.innerHTML = h; M.kind = 'view'; } else openSheet(1, h);
   $('#bClose').onclick = () => closeSheet(1);
   $('#bEst').onclick = () => openEstadoExp(mes);
+  lockBind(mes);
   $('#bCopy').onclick = async () => {
     try{ await navigator.clipboard.writeText(LAST_CIERRE); toast('Resumen copiado'); }
     catch(e){ toast('No se pudo copiar'); }
@@ -1333,6 +1339,7 @@ function openCuadrar(){
     if(String(f.real).trim() === '') return toast('Escribe el saldo real');
     const app = balances()[f.caja] || 0, d = r2(num(f.real) - app);
     if(Math.abs(d) < 0.005){ closeSheet(1); return toast('Cuadra perfecto, sin ajuste'); }
+    if(bloqueado(f.fecha)) return;
     let tasa = null; if(c.m === 'VES'){ tasa = S.tasa || 0; if(!(tasa > 0)) return toast('Define primero la tasa Bs/$'); }
     $('#bSave').disabled = true;
     try{
@@ -1748,6 +1755,156 @@ function openEstadoExp(per, dir){
   });
 }
 
+/* ---------- búsqueda sin acentos y selector con buscador ---------- */
+const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const coincide = (hay, q) => { const t = norm(q).split(/\s+/).filter(Boolean); if(!t.length) return true; const h = norm(hay); return t.every(w => h.indexOf(w) >= 0); };
+function provNombres(){ return Array.from(new Set(S.movs.filter(m => m.tipo === 'compra' && m.tercero).map(m => String(m.tercero).trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es')); }
+function openElegir(kind){
+  const esC = kind === 'cli';
+  const todos = esC ? S.cli.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')).map(c => ({id:c.id, n:c.nombre, s:c.telefono || ''})) : provNombres().map(n => ({id:n, n, s:''}));
+  const actual = esC ? M.f.clienteId : M.f.tercero;
+  openSheet(2, '<h3>' + (esC ? 'Elegir cliente' : 'Elegir proveedor') + '</h3>' +
+    '<input id="epq" type="search" placeholder="' + (esC ? 'Buscar por nombre o teléfono…' : 'Buscar o escribir proveedor…') + '" autocomplete="off" autocapitalize="words" enterkeyhint="search">' +
+    '<div id="epl" style="margin-top:10px"></div><div class="actions"><button class="btn sec" id="epX">Cancelar</button></div>');
+  const inp = $('#epq'), box = $('#epl');
+  const item = (id, t, s, on) => '<button type="button" class="item epi' + (on ? ' on' : '') + '" data-ep="' + esc(id) + '"><div class="l"><div class="t">' + t + '</div>' + (s ? '<div class="s">' + esc(s) + '</div>' : '') + '</div>' + (on ? '<div class="r"><div class="a">✓</div></div>' : '') + '</button>';
+  const paint = () => {
+    const q = inp.value.trim();
+    const rows = todos.filter(x => coincide(x.n + ' ' + x.s, q));
+    let h = '<div class="list">';
+    if(esC && (!q || coincide('sin cliente mostrador', q))) h += item('', 'Sin cliente (mostrador)', '', !actual);
+    h += rows.map(x => item(x.id, esc(x.n), x.s, actual === x.id)).join('');
+    const exacto = todos.some(x => norm(x.n) === norm(q));
+    if(q && !exacto) h += item('__new', '+ ' + (esC ? 'Crear cliente «' + esc(q) + '»' : 'Usar «' + esc(q) + '»'), '', false);
+    else if(!q && esC) h += item('__new', '+ Cliente nuevo…', '', actual === '__nuevo');
+    h += '</div>';
+    if(!rows.length && !q) h = '<div class="empty">' + (esC ? 'Aún no hay clientes.' : 'Aún no hay proveedores. Escribe el nombre para crear uno.') + '</div>' + h;
+    box.innerHTML = h;
+  };
+  paint(); inp.addEventListener('input', paint);
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-ep]'); if(!b || !M.f) return;
+    const id = b.dataset.ep, q = inp.value.trim();
+    if(esC){ if(id === '__new'){ M.f.clienteId = '__nuevo'; M.f.clienteNuevo = q; } else M.f.clienteId = id; }
+    else M.f.tercero = id === '__new' ? q : id;
+    closeSheet(2); const fb = $('#fbody'); if(fb && M.fields) fb.innerHTML = M.fields(M.f);
+  });
+  $('#epX').onclick = () => closeSheet(2);
+  setTimeout(() => { try{ inp.focus(); }catch(e){} }, 160);
+}
+
+/* ---------- cierre de mes ---------- */
+function bloqueado(f){
+  const k = String(f || '').slice(0, 7);
+  if(S.cierres && S.cierres[k]){ toast('El mes de ' + mlabel(k) + ' está cerrado. Reábrelo en «Ver estado del mes» para cambiarlo.'); return true; }
+  return false;
+}
+async function guardarCierres(obj){ await S.db.doc('config/cierres').set({meses: obj}); }
+function lockHtml(mes){
+  if(mes.length !== 7) return '';
+  const c = S.cierres[mes];
+  return '<div class="card lockbox' + (c ? ' on' : '') + '" style="margin-top:12px"><div class="kv" style="border:0"><span>' + (c ? '<b>Mes cerrado</b>' + (c.fecha ? ' · ' + esc(fdl(c.fecha)) : '') : 'Mes abierto') + '<br><span class="hint" style="margin:0">' + (c ? 'No se pueden agregar, editar ni borrar movimientos de este mes.' : 'Ciérralo cuando ya esté cuadrado para protegerlo.') + '</span></span>' +
+    (S.canWrite ? '<button class="btn sec small" id="bLock">' + (c ? 'Reabrir' : 'Cerrar mes') + '</button>' : '') + '</div></div>';
+}
+function lockBind(mes){
+  const b = $('#bLock'); if(!b) return;
+  b.onclick = async () => {
+    const c = S.cierres[mes];
+    const ok = await askConfirm(c ? '¿Reabrir ' + mlabel(mes) + '? Volverá a poder modificarse.' : '¿Cerrar ' + mlabel(mes) + '? Nadie podrá agregar, editar ni borrar movimientos de ese mes hasta reabrirlo.', c ? 'Reabrir' : 'Cerrar mes');
+    if(!ok) return;
+    const nuevo = Object.assign({}, S.cierres);
+    if(c) delete nuevo[mes]; else nuevo[mes] = {fecha: ymd(new Date()), por: S.uid || ''};
+    try{ S.cierres = nuevo; await guardarCierres(nuevo); toast(c ? 'Mes reabierto' : 'Mes cerrado'); openCierre(mes); fill(); }
+    catch(e){ toast('No se pudo guardar'); }
+  };
+}
+
+/* ---------- respaldo ---------- */
+const BK_PARTE = 700000, BK_GUARDAR = 12;
+const bkDatos = () => ({app:'Encanto', version:1, fecha:ymd(new Date()), creado:Date.now(), tasa:{valor:S.tasa, auto:S.tasaAuto}, cierres:S.cierres, movs:S.movs, clientes:S.cli, prestamos:S.prest});
+async function crearRespaldo(motivo){
+  const ahora = new Date(), hoy = ymd(ahora), id = hoy + '-' + pad(ahora.getHours()) + pad(ahora.getMinutes()) + pad(ahora.getSeconds());
+  const txt = JSON.stringify(bkDatos()), partes = [];
+  for(let i = 0; i < txt.length; i += BK_PARTE) partes.push(txt.slice(i, i + BK_PARTE));
+  for(let i = 0; i < partes.length; i++) await S.db.collection('respaldos').doc(id + '_p' + i).set({texto: partes[i]});
+  const meta = {id, fecha:hoy, creado:ahora.getTime(), motivo: motivo || 'auto', partes: partes.length, n:{movs:S.movs.length, clientes:S.cli.length, prestamos:S.prest.length}};
+  await S.db.collection('respaldos').doc(id).set(Object.assign({por: S.uid || ''}, meta));
+  let lista = (S.bk.lista || []).concat([meta]).sort((a, b) => b.creado - a.creado);
+  const viejos = lista.slice(BK_GUARDAR); lista = lista.slice(0, BK_GUARDAR);
+  S.bk = {ultimo: hoy, lista};
+  await S.db.doc('config/respaldo').set({ultimo: hoy, lista});
+  for(const v of viejos){ try{ for(let i = 0; i < v.partes; i++) await S.db.collection('respaldos').doc(v.id + '_p' + i).delete(); await S.db.collection('respaldos').doc(v.id).delete(); }catch(e){} }
+  return meta;
+}
+async function leerRespaldo(it){
+  let txt = '';
+  for(let i = 0; i < it.partes; i++){ const s = await S.db.doc('respaldos/' + it.id + '_p' + i).get(); if(!s.exists) throw new Error('Falta una parte del respaldo'); txt += s.data().texto; }
+  return JSON.parse(txt);
+}
+function bkCheck(){
+  if(S.bkChecked || !S.canWrite || !S.loaded.bk || !S.loaded.movs || !S.loaded.cli || !S.loaded.prest) return;
+  S.bkChecked = true;
+  if(!S.movs.length) return;
+  const u = S.bk.ultimo, dias = u ? Math.floor((Date.now() - new Date(u + 'T12:00:00').getTime()) / 864e5) : 999;
+  if(dias >= 7) crearRespaldo('automático').catch(() => {});
+}
+const haceTxt = f => { if(!f) return 'nunca'; const d = Math.floor((Date.now() - new Date(f + 'T12:00:00').getTime()) / 864e5); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : 'hace ' + d + ' días'; };
+function bkLista(){
+  const l = S.bk.lista || [];
+  if(!l.length) return '<div class="empty" style="padding:14px 6px">Aún no hay copias guardadas.</div>';
+  return '<div class="list">' + l.map(x => '<button class="item" data-act="bkitem" data-id="' + esc(x.id) + '"><div class="l"><div class="t">' + esc(fdl(x.fecha)) + ' · ' + esc(new Date(x.creado).toLocaleTimeString('es-VE', {hour:'numeric', minute:'2-digit'})) + '</div><div class="s">' + esc(x.motivo || '') + ' · ' + x.n.movs + ' movimientos, ' + x.n.clientes + ' clientes</div></div><div class="r"><div class="a">›</div></div></button>').join('') + '</div>';
+}
+function bkBlob(data){ return new Blob([JSON.stringify(data)], {type:'application/json'}); }
+function bkProgreso(titulo){ openSheet(1, '<h3>' + esc(titulo) + '</h3><div class="pbar"><i id="pbi"></i></div><div class="hint" id="pbt" style="margin-top:10px">Preparando…</div>'); M.kind = 'busy'; }
+async function restaurarDatos(data, etiqueta){
+  if(!S.canWrite) return toast('No tienes permiso para restaurar');
+  if(!data || data.app !== 'Encanto' || !Array.isArray(data.movs) || !Array.isArray(data.clientes)) return toast('Ese archivo no es un respaldo de Encanto');
+  const ok = await askConfirm('Se reemplazarán TODOS los datos actuales por los del respaldo' + (etiqueta ? ' (' + etiqueta + ')' : '') + ': ' + data.movs.length + ' movimientos y ' + data.clientes.length + ' clientes. Antes se guarda una copia de lo de hoy.', 'Restaurar');
+  if(!ok) return;
+  bkProgreso('Restaurando…');
+  const setP = (p, t) => { const b = $('#pbi'), x = $('#pbt'); if(b) b.style.width = Math.round(p * 100) + '%'; if(x) x.textContent = t; };
+  try{
+    setP(.03, 'Guardando una copia de seguridad de hoy…');
+    await crearRespaldo('antes de restaurar');
+    const sets = [['movs', data.movs, S.movs], ['clientes', data.clientes, S.cli], ['prestamos', data.prestamos || [], S.prest]];
+    const jobs = [];
+    sets.forEach(([col, nuevos, actuales]) => {
+      const ids = new Set(nuevos.map(x => x.id));
+      actuales.forEach(x => { if(!ids.has(x.id)) jobs.push(() => S.db.collection(col).doc(x.id).delete()); });
+      nuevos.forEach(x => { const o = Object.assign({}, x); delete o.id; jobs.push(() => S.db.collection(col).doc(x.id).set(o)); });
+    });
+    if(data.cierres) jobs.push(() => guardarCierres(data.cierres));
+    let hechos = 0; const total = jobs.length || 1;
+    for(let i = 0; i < jobs.length; i += 15){ await Promise.all(jobs.slice(i, i + 15).map(j => j())); hechos = Math.min(jobs.length, i + 15); setP(.08 + .9 * hechos / total, 'Restaurando… ' + hechos + ' de ' + jobs.length); }
+    setP(1, 'Listo'); setTimeout(() => { closeSheet(1); toast('Datos restaurados'); }, 500);
+  }catch(e){ closeSheet(1); toast('No se pudo restaurar' + (e && e.message ? ': ' + e.message : '')); }
+}
+function openRespaldo(){
+  M.kind = 'respaldo';
+  openSheet(1, '<h3>Respaldo</h3>' +
+    '<div class="card"><div class="kv"><span>Último respaldo</span><b id="bkUlt">' + esc(S.bk.ultimo ? fdl(S.bk.ultimo) + ' · ' + haceTxt(S.bk.ultimo) : 'nunca') + '</b></div>' +
+    '<div class="kv"><span>Datos de hoy</span><b>' + S.movs.length + ' mov. · ' + S.cli.length + ' clientes</b></div></div>' +
+    '<div class="hint" style="margin:8px 0 12px">La app guarda sola una copia en la nube cada semana y conserva las últimas ' + BK_GUARDAR + '. También puedes hacerla cuando quieras o bajarla como archivo.</div>' +
+    (S.canWrite ? '<div class="row2"><button class="btn" id="bkNow">Respaldar ahora</button><button class="btn sec" id="bkDown">Descargar</button></div>' : '<button class="btn sec" id="bkDown" style="width:100%">Descargar</button>') +
+    '<h2>Copias guardadas</h2><div id="bkList">' + bkLista() + '</div>' +
+    (S.canWrite ? '<button class="btn sec" id="bkFileBtn" style="width:100%;margin-top:10px">Restaurar desde un archivo…</button><input type="file" id="bkFile" accept=".json,application/json" hidden>' : '') +
+    '<div class="actions"><button class="btn sec" id="bCancel">Cerrar</button></div>');
+  $('#bCancel').onclick = () => closeSheet(1);
+  const now = $('#bkNow');
+  if(now) now.onclick = async () => { now.disabled = true; now.textContent = 'Guardando…'; try{ await crearRespaldo('manual'); toast('Respaldo guardado'); }catch(e){ toast('No se pudo guardar el respaldo'); } if(M.kind === 'respaldo') openRespaldo(); };
+  $('#bkDown').onclick = async () => { const b = bkBlob(bkDatos()); if(await entregarArchivo(b, 'Respaldo Encanto ' + ymd(new Date()) + '.json')) toast('Archivo listo'); };
+  const fb = $('#bkFileBtn'); if(fb){ fb.onclick = () => { const i = $('#bkFile'); i.value = ''; i.click(); };
+    $('#bkFile').onchange = async e => { const f = e.target.files[0]; if(!f) return; try{ restaurarDatos(JSON.parse(await f.text()), f.name); }catch(x){ toast('No se pudo leer el archivo'); } }; }
+}
+async function openBkItem(id){
+  const it = (S.bk.lista || []).find(x => x.id === id); if(!it) return;
+  openSheet(2, '<h3>Copia del ' + esc(fdl(it.fecha)) + '</h3><div class="card"><div class="kv"><span>Hora</span><b>' + esc(new Date(it.creado).toLocaleTimeString('es-VE', {hour:'numeric', minute:'2-digit'})) + '</b></div><div class="kv"><span>Movimientos</span><b>' + it.n.movs + '</b></div><div class="kv"><span>Clientes</span><b>' + it.n.clientes + '</b></div><div class="kv"><span>Préstamos</span><b>' + (it.n.prestamos || 0) + '</b></div></div>' +
+    '<div class="actions" style="flex-wrap:wrap"><button class="btn sec" id="biX">Cerrar</button><button class="btn sec" id="biD">Descargar</button>' + (S.canWrite ? '<button class="btn danger" id="biR">Restaurar</button>' : '') + '</div>');
+  $('#biX').onclick = () => closeSheet(2);
+  $('#biD').onclick = async () => { try{ const d = await leerRespaldo(it); if(await entregarArchivo(bkBlob(d), 'Respaldo Encanto ' + it.fecha + '.json')) toast('Archivo listo'); }catch(e){ toast('No se pudo leer la copia'); } };
+  const r = $('#biR'); if(r) r.onclick = async () => { try{ const d = await leerRespaldo(it); closeSheet(2); setTimeout(() => restaurarDatos(d, 'del ' + fdl(it.fecha)), 280); }catch(e){ toast('No se pudo leer la copia'); } };
+}
+
 /* ---------- préstamos ---------- */
 const fdl = f => { const p = String(f || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; };
 const MESL = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -1902,6 +2059,7 @@ function openPagoForm(p, pago){
     try{
       const list = (p.pagos || []).filter(x => x.id !== item.id).concat([item]);
       if(f.enCaja && !pago){
+        if(bloqueado(f.fecha)) { $('#bSave').disabled = false; return; }
         const d = debemos(p);
         await S.db.collection('movs').doc().set({fecha:f.fecha, tipo: d ? 'gasto' : 'ingreso', signo: d ? -1 : 1, caja:f.caja, moneda:'USD', monto:item.monto, pagado:true, tasa:null,
           clienteId:'', clienteNombre:'', tercero:p.persona || '', cat: d ? 'Préstamos' : '', desc:(item.tipo === 'capital' ? 'Abono a capital · ' : 'Intereses · ') + p.nombre, por:S.uid || '', creado:Date.now(), grupo:'', prestamoId:p.id});
@@ -2218,6 +2376,10 @@ document.addEventListener('click', e => {
     case 'prepago': { const pp = S.prest.find(x => x.id === id); const g = pp && (pp.pagos || []).find(x => x.id === el.dataset.pid); if(g && S.canWrite) openPagoForm(pp, g); break; }
     case 'gopre': setTab('pre'); break;
     case 'exportar': openExport(); break;
+    case 'pickcli': if(M.f) openElegir('cli'); break;
+    case 'pickprov': if(M.f) openElegir('prov'); break;
+    case 'respaldo': openRespaldo(); break;
+    case 'bkitem': openBkItem(id); break;
     case 'exper': if(M.f && M.kind === 'export'){ M.f.tipoPer = id; $('#fbody').innerHTML = expFields(M.f); } break;
     case 'cierrenav': openCierre(id, el.dataset.dir || 'f'); break;
     case 'estnav': openEstadoExp(id, el.dataset.dir || 'f'); break;
@@ -2307,6 +2469,7 @@ async function getBackend(){
     set: d => fast(F.setDoc(r, d)),
     update: d => fast(F.updateDoc(r, d)),
     delete: () => fast(F.deleteDoc(r)),
+    get: async () => { const s = await F.getDoc(r); return {exists: s.exists(), data: () => s.data()}; },
     onSnapshot: (n, e) => F.onSnapshot(r, s => n({exists: s.exists(), data: () => s.data()}), e)
   });
   const db = {
@@ -2369,6 +2532,8 @@ async function init(){
     const td = snap.exists ? (snap.data() || {}) : {};
     S.tasa = Number(td.valor) || 0; S.tasaAuto = td.auto !== false; S.tasaFecha = td.fecha || ''; S.loaded.tasa = true; fill(); tasaAuto();
   }, onErr);
+  S.db.doc('config/cierres').onSnapshot(snap => { const d = snap.exists ? (snap.data() || {}) : {}; S.cierres = d.meses || {}; S.loaded.cierres = true; fill(); }, onErr);
+  S.db.doc('config/respaldo').onSnapshot(snap => { const d = snap.exists ? (snap.data() || {}) : {}; S.bk = {ultimo: d.ultimo || '', lista: d.lista || []}; S.loaded.bk = true; if(M.kind === 'respaldo'){ const l = $('#bkList'); if(l) l.innerHTML = bkLista(); const u = $('#bkUlt'); if(u) u.textContent = S.bk.ultimo ? fdl(S.bk.ultimo) + ' · ' + haceTxt(S.bk.ultimo) : 'nunca'; } setTimeout(bkCheck, 5000); }, onErr);
   bcvSchedule();
 }
 if('serviceWorker' in navigator && !window.__MOCK_BACKEND__ && /^https:|^http:\/\/localhost/.test(location.href)){
