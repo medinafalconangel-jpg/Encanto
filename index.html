@@ -339,6 +339,16 @@ html{scroll-behavior:auto}
 .tab.on{background:none}
 .tab::before{content:'';position:absolute;top:-9px;left:28%;right:28%;height:2px;border-radius:2px;background:var(--rose);transform:scaleX(0);transition:transform .32s var(--ease)}
 .tab.on::before{transform:scaleX(1)}
+.badge.red{background:var(--red-soft);color:var(--red)}
+.list > .item.alr{box-shadow:inset 3px 0 0 var(--amber)}.list > .item.alr.v{box-shadow:inset 3px 0 0 var(--red)}
+.tab .nd{position:absolute;top:5px;right:calc(50% - 20px);width:9px;height:9px;border-radius:50%;background:var(--red);border:2px solid var(--bg);box-sizing:content-box}
+.tab .nd[hidden]{display:none}
+@media (min-width:760px){.tab .nd{top:10px;right:18%}}
+.qty{display:flex;align-items:center;gap:10px;flex:none}.qty b{min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
+.qty button{width:36px;height:36px;border-radius:9px;border:1px solid var(--line);background:var(--card);font-size:19px;line-height:1;padding:0}
+.qty button:disabled{opacity:.35}
+.pickbar{position:sticky;bottom:-22px;margin-top:12px;padding:12px 0 4px;background:var(--bg);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pickbar .tot{font-family:'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;font-size:22px}
 @media (prefers-reduced-motion:reduce){*,*::before{animation:none !important;transition:none !important}#splash .splogo,#splash .spbar{opacity:1;transform:none}}
 </style>
 </head>
@@ -362,7 +372,7 @@ html{scroll-behavior:auto}
 </div>
 
 <nav class="tabbar"><div class="in">
-  <button class="tab on" data-act="tab" data-tab="res"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="8" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.8"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.8"/><rect x="3.5" y="14.5" width="7" height="6" rx="1.8"/></svg><span>Resumen</span></button>
+  <button class="tab on" data-act="tab" data-tab="res"><i class="nd" id="resDot" hidden></i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="8" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.8"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.8"/><rect x="3.5" y="14.5" width="7" height="6" rx="1.8"/></svg><span>Resumen</span></button>
   <button class="tab" data-act="tab" data-tab="mov"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg><span>Movimientos</span></button>
   <button class="fab" id="fab" data-act="new" aria-label="Registrar">+</button>
   <button class="tab" data-act="tab" data-tab="cli"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.9-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.3.1 3.9 1.6 4.4 4.3"/></svg><span>Contactos</span></button>
@@ -439,7 +449,7 @@ const CATS = ['Alquiler','Servicios','Sueldos','Transporte','Empaque y materiale
 const NOOP = ['Vivienda (alquiler)','Educación','Salud','Personal / hogar','Préstamos','Cambio de divisas'];
 
 /* ---------- estado ---------- */
-const S = {
+const S = { cat:[],
   tab:'res', mes: ymd(new Date()).slice(0,7),
   movs:[], cli:[], tasa:0, tasaAuto:true, cierres:{}, bk:{ultimo:'', lista:[]}, bkChecked:false, tasaFecha:'', bcvAt:0, tasaTry:0,
   db:null, user:null, uid:null, canWrite:true,
@@ -544,6 +554,7 @@ function updateBanner(){
   else if(!S.canWrite) h = '<div class="banner">Tienes acceso solo de lectura. Pide que te compartan como colaborador para poder registrar.</div>';
   b.innerHTML = h;
   $('#fab').hidden = !S.canWrite;
+  const rd = $('#resDot'); if(rd){ const n = alertas().filter(a => a.nivel === 'venc').length; rd.hidden = !n; }
   const tv = $('#tasaVal'), nt = S.tasa ? nf.format(S.tasa) : 'definir';
   if(tv.textContent !== nt){ const prev = tv.textContent; tv.textContent = nt; if(prev !== '—' && prev !== 'definir'){ const bt = $('#tasaBtn'); bt.classList.remove('flash'); void bt.offsetWidth; bt.classList.add('flash'); } }
   $('#tasaDot').hidden = !(S.tasaAuto && S.tasa);
@@ -638,7 +649,7 @@ function itemHtml(m, opts){
   const eq = (m.moneda === 'VES' && usd(m)) ? '<div class="u">≈ ' + money(usd(m),'USD') + '</div>' : '';
   const por = m.por ? '<span class="who" data-uid="' + esc(m.por) + '"></span>' : '';
   return '<button class="item" data-act="' + (opts.act || 'edit') + '" data-id="' + esc(m.id) + '">' +
-    '<div class="l"><div class="t">' + esc(title) + (pend ? '<span class="badge">pendiente</span>' : '') + '</div>' +
+    '<div class="l"><div class="t">' + esc(title) + (pend ? venceBadge(m) : '') + '</div>' +
     '<div class="s">' + esc(sub) + (por ? ' · ' : '') + por + '</div></div>' +
     '<div class="r"><div class="a ' + cls + '">' + sign + ' ' + money(m.monto,m.moneda) + '</div>' + eq + '</div></button>';
 }
@@ -660,6 +671,7 @@ function fillRes(){
        '<div class="big">' + money(total,'USD') + '</div>' +
        '<div class="lbl">Dólares ' + money(usdTot,'USD') + ' · Bolívares ' + money(bsTot,'VES') +
        (sinTasa ? '<br>Define la tasa (arriba) para sumar los bolívares.' : '') + '</div></div>';
+  h += alertasHtml();
   h += '<div class="grid">';
   Object.keys(CAJAS).forEach(k => {
     const c = CAJAS[k];
@@ -694,6 +706,7 @@ function fillRes(){
        '<button class="btn" style="width:100%" data-act="cierre">Estado del mes</button>' +
        '<button class="btn" style="width:100%;margin-top:8px" data-act="cierreanio">Estado del año</button>' +
        '<div class="row2" style="margin-top:8px">' + (S.canWrite ? '<button class="btn sec" data-act="cuadrar">Cuadrar caja</button>' : '<span></span>') + '<button class="btn sec" data-act="exportar">Exportar</button></div>' +
+       '<button class="btn sec" style="width:100%;margin-top:8px" data-act="catalogo">Lista de precios</button>' +
        '<button class="btn sec" style="width:100%;margin-top:8px" data-act="respaldo">Respaldo y seguridad</button>' +
        (S.canWrite ? '<button class="btn" style="width:100%;margin-top:8px;background:transparent;color:var(--muted);border:1px solid var(--line)" data-act="importar">Importar historial (archivo)</button><input type="file" id="impFile" accept=".json,application/json" hidden>' : '') + '</div>';
 
@@ -882,6 +895,7 @@ function cambioHint(f){
 function movFields(f){
   let h = '';
   h += '<label>Fecha<input type="date" name="fecha" value="' + esc(f.fecha) + '"></label>';
+  if(f.tipo === 'venta' && S.cat.length) h += '<div class="fld"><button type="button" class="selbtn" data-act="pickcat"><span>Elegir de la lista de precios</span><i>' + S.cat.length + ' ›</i></button></div>';
   if(f.tipo === 'cambio'){
     h += '<div class="row2"><label>Sale de<select name="o_caja">' + cajaOpts(f.o_caja) + '</select></label>' +
          '<label>Monto que sale<input name="o_monto" inputmode="decimal" placeholder="0,00" value="' + esc(f.o_monto) + '"></label></div>';
@@ -908,6 +922,7 @@ function movFields(f){
        '<input name="monto" inputmode="decimal" placeholder="0,00" value="' + esc(f.monto) + '"></label>';
   if(moneda === 'VES') h += '<label>Tasa Bs por $<input name="tasa" inputmode="decimal" placeholder="Ej. 45,50" value="' + esc(f.tasa) + '"></label>';
   h += '</div>';
+  if(credit && !f.pagado) h += '<label>Vence el (opcional)<input type="date" name="vence" value="' + esc(f.vence || '') + '"></label><div class="hint">Si lo dejas vacío, la app te avisa a los ' + PLAZO_DIAS + ' días.</div>';
   if(f.tipo === 'venta'){
     const cc = cliById(f.clienteId);
     h += '<div class="fld"><div class="fl">Cliente</div><button type="button" class="selbtn" data-act="pickcli"><span>' + (f.clienteId === '__nuevo' ? 'Cliente nuevo' : cc ? esc(cc.nombre) : 'Sin cliente (mostrador)') + '</span><i>Buscar ›</i></button></div>';
@@ -931,13 +946,13 @@ function openMov(opts){
   if(old && old.tipo === 'cambio'){ return openCambioView(old); }
   const tasaTxt = S.tasa ? String(S.tasa).replace('.',',') : '';
   const f = old ? {
-    tipo: old.tipo, fecha: old.fecha, pagado: old.pagado !== false,
+    tipo: old.tipo, fecha: old.fecha, pagado: old.pagado !== false, vence: old.vence || '',
     caja: old.caja || 'zelle', moneda: old.moneda || 'USD', monto: String(old.monto).replace('.',','),
     tasa: old.tasa ? String(old.tasa).replace('.',',') : tasaTxt,
     clienteId: old.clienteId || '', clienteNuevo: '', tercero: old.tercero || '', cat: old.cat || 'Otros', desc: old.desc || '',
     o_caja:'efe_bs', o_monto:'', d_caja:'zelle', d_monto:''
   } : {
-    tipo: opts.tipo || 'venta', fecha: ymd(new Date()), pagado: true, caja:'zelle', moneda:'USD', monto:'', tasa: tasaTxt,
+    tipo: opts.tipo || 'venta', fecha: ymd(new Date()), pagado: true, vence: '', caja:'zelle', moneda:'USD', monto:'', tasa: tasaTxt,
     clienteId: opts.clienteId || '', clienteNuevo:'', tercero: opts.tercero || '', cat:'Otros', desc:'',
     o_caja:'efe_bs', o_monto:'', d_caja:'zelle', d_monto:''
   };
@@ -998,7 +1013,7 @@ async function saveMov(old){
         } else { clienteId = f.clienteId; const c = cliById(clienteId); clienteNombre = c ? c.nombre : ''; }
       }
       const doc = {
-        fecha:f.fecha, tipo:f.tipo, signo:(TIPOS[f.tipo].s || (old ? old.signo : 1)), caja, moneda, monto:r2(monto), pagado, tasa,
+        fecha:f.fecha, tipo:f.tipo, signo:(TIPOS[f.tipo].s || (old ? old.signo : 1)), caja, moneda, monto:r2(monto), pagado, tasa, vence: (credit && !pagado) ? (f.vence || '') : '',
         clienteId, clienteNombre, tercero: f.tipo === 'compra' ? f.tercero.trim() : '', cat: f.tipo === 'gasto' ? f.cat : '',
         desc:f.desc.trim(), por: old ? (old.por || '') : (S.uid || ''), creado: old ? (old.creado || Date.now()) : Date.now(), grupo:''
       };
@@ -1907,7 +1922,7 @@ function lockBind(mes){
 
 /* ---------- respaldo ---------- */
 const BK_PARTE = 700000, BK_GUARDAR = 12;
-const bkDatos = () => ({app:'Encanto', version:1, fecha:ymd(new Date()), creado:Date.now(), tasa:{valor:S.tasa, auto:S.tasaAuto}, cierres:S.cierres, movs:S.movs, clientes:S.cli, prestamos:S.prest});
+const bkDatos = () => ({app:'Encanto', version:1, fecha:ymd(new Date()), creado:Date.now(), tasa:{valor:S.tasa, auto:S.tasaAuto}, cierres:S.cierres, movs:S.movs, clientes:S.cli, prestamos:S.prest, catalogo:S.cat});
 async function crearRespaldo(motivo){
   const ahora = new Date(), hoy = ymd(ahora), id = hoy + '-' + pad(ahora.getHours()) + pad(ahora.getMinutes()) + pad(ahora.getSeconds());
   const txt = JSON.stringify(bkDatos()), partes = [];
@@ -1953,6 +1968,7 @@ async function restaurarDatos(data, etiqueta){
     setP(.03, 'Guardando una copia de seguridad de hoy…');
     await crearRespaldo('antes de restaurar');
     const sets = [['movs', data.movs, S.movs], ['clientes', data.clientes, S.cli], ['prestamos', data.prestamos || [], S.prest]];
+    if(Array.isArray(data.catalogo)) sets.push(['catalogo', data.catalogo, S.cat]);
     const jobs = [];
     sets.forEach(([col, nuevos, actuales]) => {
       const ids = new Set(nuevos.map(x => x.id));
@@ -1989,6 +2005,126 @@ async function openBkItem(id){
   $('#biX').onclick = () => closeSheet(2);
   $('#biD').onclick = async () => { try{ const d = await leerRespaldo(it); if(await entregarArchivo(bkBlob(d), 'Respaldo Encanto ' + it.fecha + '.json')) toast('Archivo listo'); }catch(e){ toast('No se pudo leer la copia'); } };
   const r = $('#biR'); if(r) r.onclick = async () => { try{ const d = await leerRespaldo(it); closeSheet(2); setTimeout(() => restaurarDatos(d, 'del ' + fdl(it.fecha)), 280); }catch(e){ toast('No se pudo leer la copia'); } };
+}
+
+/* ---------- alertas de cobros y pagos ---------- */
+const PLAZO_DIAS = 15;
+const diasEntre = (a, b) => Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 864e5);
+const sumaDias = (f, n) => { const d = new Date(f + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+const diasTxt = n => n === 0 ? 'hoy' : n === 1 ? 'mañana' : n + ' días';
+function venceDe(m){ return m.vence || sumaDias(String(m.fecha), PLAZO_DIAS); }
+function venceInfo(m){
+  const d = diasEntre(ymd(new Date()), venceDe(m));
+  if(d > 0) return {nivel:'venc', d, t: 'vencido hace ' + (d === 1 ? '1 día' : d + ' días')};
+  if(d >= -3) return {nivel:'pronto', d, t: d === 0 ? 'vence hoy' : 'vence ' + (d === -1 ? 'mañana' : 'en ' + (-d) + ' días')};
+  return null;
+}
+function venceBadge(m){
+  const v = venceInfo(m);
+  return v ? '<span class="badge ' + (v.nivel === 'venc' ? 'red' : '') + '">' + (v.nivel === 'venc' ? 'vencido' : v.t) + '</span>' : '<span class="badge">pendiente</span>';
+}
+function alertas(){
+  const out = [];
+  S.movs.forEach(m => {
+    if(m.pagado !== false) return;
+    const v = venceInfo(m); if(!v) return;
+    const cobrar = m.signo > 0, quien = m.tipo === 'venta' ? cliName(m) : (m.tercero || '');
+    out.push({kind:'mov', id:m.id, nivel:v.nivel, d:v.d, t: (cobrar ? 'Cobrar' : 'Pagar') + (quien ? ' · ' + quien : ''), s: (m.desc ? m.desc + ' · ' : '') + v.t, monto:usd(m), cobrar});
+  });
+  S.prest.forEach(p => {
+    const c = calcPrestamo(p); if(c.saldada) return;
+    const cobrar = !debemos(p);
+    if(c.porPagar > 0.004) out.push({kind:'pre', id:p.id, nivel:'venc', d:1000, t: (cobrar ? 'Intereses por cobrar' : 'Intereses por pagar') + ' · ' + (p.nombre || 'Préstamo'), s: c.meses + ' mes' + (c.meses === 1 ? '' : 'es') + ' vencidos sin pagar', monto:c.porPagar, cobrar});
+    else if(c.prox){ const d = diasEntre(c.prox.vence, ymd(new Date())); if(d >= 0 && d <= 3) out.push({kind:'pre', id:p.id, nivel:'pronto', d:-d, t: (cobrar ? 'Te pagan intereses' : 'Toca pagar intereses') + ' · ' + (p.nombre || 'Préstamo'), s: d === 0 ? 'vence hoy' : 'vence ' + (d === 1 ? 'mañana' : 'en ' + d + ' días'), monto:c.prox.int, cobrar}); }
+  });
+  return out.sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === 'venc' ? -1 : 1) || b.d - a.d);
+}
+function alertasHtml(){
+  const a = alertas(); if(!a.length) return '';
+  const nv = a.filter(x => x.nivel === 'venc').length;
+  return '<h2>Alertas' + (nv ? ' · ' + nv + ' vencida' + (nv === 1 ? '' : 's') : '') + '</h2><div class="list">' + a.slice(0, 6).map(x =>
+    '<button class="item alr ' + (x.nivel === 'venc' ? 'v' : '') + '" data-act="' + (x.kind === 'mov' ? 'cobrar' : 'prever') + '" data-id="' + esc(x.id) + '"><div class="l"><div class="t">' + esc(x.t) + '</div><div class="s">' + esc(x.s) + '</div></div>' +
+    '<div class="r"><div class="a ' + (x.nivel === 'venc' ? 'neg' : 'pend') + '">' + money(x.monto, 'USD') + '</div></div></button>').join('') + '</div>' +
+    (a.length > 6 ? '<div class="hint" style="margin-top:6px">Y ' + (a.length - 6) + ' más en Movimientos → Pendientes.</div>' : '');
+}
+
+/* ---------- lista de precios ---------- */
+const catSorted = () => S.cat.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+function catRow(c, extra){
+  const eq = S.tasa ? '<div class="u">≈ Bs ' + nf.format(c.precio * S.tasa) + '</div>' : '';
+  return '<button type="button" class="item" data-cat="' + esc(c.id) + '"><div class="l"><div class="t">' + esc(c.nombre) + '</div></div><div class="r"><div class="a">' + money(c.precio, 'USD') + '</div>' + eq + '</div></button>';
+}
+function openCatalogo(){
+  M.kind = 'catalogo'; M.f = null; M.fields = null; M.rerender = [];
+  openSheet(1, '<h3>Lista de precios</h3><div class="row" style="margin-bottom:10px"><input id="cq" type="search" placeholder="Buscar arreglo…" autocomplete="off" style="flex:1">' + (S.canWrite ? '<button class="btn small" id="cNew">+ Nuevo</button>' : '') + '</div><div id="cList"></div>' +
+    '<div class="hint" style="margin-top:10px">Los precios van en dólares; los bolívares se calculan con la tasa del día. Al registrar una venta puedes elegir de esta lista.</div><div class="actions"><button class="btn sec" id="bCancel">Cerrar</button></div>');
+  $('#bCancel').onclick = () => closeSheet(1);
+  $('#cq').addEventListener('input', catPaint);
+  if($('#cNew')) $('#cNew').onclick = () => openCatItem(null);
+  $('#cList').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if(b && S.canWrite) openCatItem(b.dataset.cat); });
+  catPaint();
+}
+function catPaint(){
+  const l = $('#cList'); if(!l) return;
+  const q = ($('#cq') || {value:''}).value;
+  const rows = catSorted().filter(c => coincide(c.nombre, q));
+  l.innerHTML = rows.length ? '<div class="list">' + rows.map(c => catRow(c)).join('') + '</div>'
+    : '<div class="empty">' + (S.cat.length ? 'No hay arreglos con ese nombre.' : 'Aún no hay arreglos. Toca «+ Nuevo» para agregar el primero, por ejemplo «Ramo de rosas» con su precio.') + '</div>';
+}
+function openCatItem(id){
+  const c = id ? S.cat.find(x => x.id === id) : null;
+  openSheet(2, '<h3>' + (c ? 'Editar arreglo' : 'Nuevo arreglo') + '</h3>' +
+    '<label>Nombre<input id="ciN" value="' + esc(c ? c.nombre : '') + '" placeholder="Ej. Ramo de rosas" autocomplete="off" autocapitalize="sentences"></label>' +
+    '<label>Precio ($)<input id="ciP" inputmode="decimal" value="' + (c ? String(c.precio).replace('.', ',') : '') + '" placeholder="0,00"></label>' +
+    '<div class="hint" id="ciE"></div>' +
+    '<div class="actions">' + (c ? '<button class="btn danger" id="ciD">Eliminar</button>' : '') + '<button class="btn sec" id="ciX">Cancelar</button><button class="btn" id="ciS">Guardar</button></div>');
+  const eq = () => { const v = num($('#ciP').value); $('#ciE').textContent = (S.tasa && v > 0) ? '≈ Bs ' + nf.format(v * S.tasa) + ' con la tasa de hoy' : ''; };
+  $('#ciP').addEventListener('input', eq); eq();
+  $('#ciX').onclick = () => closeSheet(2);
+  if(c) $('#ciD').onclick = async () => { if(!(await askConfirm('¿Quitar «' + c.nombre + '» de la lista?', 'Quitar'))) return; try{ await S.db.collection('catalogo').doc(c.id).delete(); closeSheet(2); }catch(e){ toast('No se pudo quitar'); } };
+  $('#ciS').onclick = async () => {
+    const nombre = $('#ciN').value.trim(), precio = num($('#ciP').value);
+    if(!nombre) return toast('Escribe el nombre');
+    if(!(precio > 0)) return toast('Escribe un precio mayor a 0');
+    try{
+      const o = {nombre, precio:r2(precio)};
+      if(c) await S.db.collection('catalogo').doc(c.id).update(o);
+      else await S.db.collection('catalogo').doc().set(Object.assign(o, {creado:Date.now(), por:S.uid || ''}));
+      closeSheet(2); toast('Guardado');
+    }catch(e){ toast('No se pudo guardar'); }
+  };
+  setTimeout(() => { try{ if(!c) $('#ciN').focus(); }catch(e){} }, 160);
+}
+function openCatPick(){
+  if(!M.f) return;
+  const cart = {};
+  openSheet(2, '<h3>Lista de precios</h3><input id="cpq" type="search" placeholder="Buscar arreglo…" autocomplete="off"><div id="cpl" style="margin-top:10px"></div>' +
+    '<div class="pickbar"><div><div class="lbl">Total</div><b id="cpT" class="tot">$ 0,00</b></div><div class="row"><button class="btn sec" id="cpX">Cancelar</button><button class="btn" id="cpOk" disabled>Usar</button></div></div>');
+  const total = () => S.cat.reduce((a, c) => a + (cart[c.id] || 0) * c.precio, 0);
+  const paint = () => {
+    const q = $('#cpq').value, rows = catSorted().filter(c => coincide(c.nombre, q));
+    $('#cpl').innerHTML = rows.length ? '<div class="list">' + rows.map(c => '<div class="item" data-id="' + esc(c.id) + '"><div class="l"><div class="t">' + esc(c.nombre) + '</div><div class="s">' + money(c.precio, 'USD') + (S.tasa ? ' · Bs ' + nf.format(c.precio * S.tasa) : '') + '</div></div>' +
+      '<div class="qty"><button type="button" data-d="-1" aria-label="Quitar uno"' + (cart[c.id] ? '' : ' disabled') + '>−</button><b>' + (cart[c.id] || 0) + '</b><button type="button" data-d="1" aria-label="Agregar uno">+</button></div></div>').join('') + '</div>' : '<div class="empty">No hay arreglos con ese nombre.</div>';
+    const t = total(); $('#cpT').textContent = money(t, 'USD'); $('#cpOk').disabled = !(t > 0);
+  };
+  paint();
+  $('#cpq').addEventListener('input', paint);
+  $('#cpl').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if(!b) return; const id = b.closest('[data-id]').dataset.id; cart[id] = Math.max(0, (cart[id] || 0) + Number(b.dataset.d)); paint(); });
+  $('#cpX').onclick = () => closeSheet(2);
+  $('#cpOk').onclick = () => {
+    const f = M.f; if(!f) return;
+    const sel = catSorted().filter(c => cart[c.id] > 0), t = total();
+    const txt = sel.map(c => (cart[c.id] > 1 ? cart[c.id] + ' × ' : '') + c.nombre).join(', ');
+    f.desc = f.desc && f.desc.trim() ? f.desc.trim() + ', ' + txt : txt;
+    const cred = f.tipo === 'venta' || f.tipo === 'compra';
+    const mon = (!cred || f.pagado) ? CAJAS[f.caja].m : f.moneda;
+    if(mon === 'VES'){
+      if(!S.tasa){ toast('Define la tasa para pasar a bolívares'); }
+      else { f.monto = String(r2(t * S.tasa)).replace('.', ','); f.tasa = String(S.tasa).replace('.', ','); }
+    } else f.monto = String(r2(t)).replace('.', ',');
+    closeSheet(2); const fb = $('#fbody'); if(fb && M.fields) fb.innerHTML = M.fields(f);
+  };
+  setTimeout(() => { try{ $('#cpq').focus(); }catch(e){} }, 160);
 }
 
 /* ---------- calculadora ---------- */
@@ -2510,6 +2646,8 @@ document.addEventListener('click', e => {
     case 'newcli': openCli(); break;
     case 'tasa': openTasa(); break;
     case 'calc': openCalc(); break;
+    case 'catalogo': openCatalogo(); break;
+    case 'pickcat': openCatPick(); break;
     case 'edit': if(!S.canWrite) return toast('Solo lectura'); openMov({id}); break;
     case 'cobrar': if(!S.canWrite) return toast('Solo lectura'); openCobrar(id); break;
     case 'cliver': openCliVer(id); break;
@@ -2679,6 +2817,9 @@ async function init(){
   S.db.collection('clientes').onSnapshot(snap => {
     S.cli = snap.docs.map(d => Object.assign({id:d.id}, d.data())); S.loaded.cli = true; fill();
   }, onErr);
+  S.db.collection('catalogo').onSnapshot(snap => {
+    S.cat = snap.docs.map(d => Object.assign({id:d.id}, d.data())); S.loaded.cat = true; if(M.kind === 'catalogo') catPaint(); fill();
+  }, () => { S.loaded.cat = true; });
   S.db.collection('prestamos').onSnapshot(snap => {
     S.prest = snap.docs.map(d => Object.assign({id:d.id}, d.data())); S.loaded.prest = true; fill();
   }, () => { S.loaded.prest = true; fill(); });
