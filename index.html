@@ -29,7 +29,8 @@
     --red:#e58b7f; --red-soft:#3a2420; --amber:#dcb45c; --amber-soft:#352c16;
     --shadow:none;
   }
-  .btn,.chip.on,.fab{color:#161815 !important}
+  .btn:not(.sec):not(.danger),.chip.on,.fab{color:#161815 !important}
+  .btn.sec{color:var(--ink) !important}
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{overflow-x:hidden;-webkit-text-size-adjust:100%}
@@ -280,6 +281,8 @@ html{scroll-behavior:auto}
 .fab{width:56px;height:56px;margin:-24px 4px 0}
 #main{will-change:opacity,transform}
 @media (max-width:430px){.tab{font-size:11px;padding:7px 0 6px}.tab svg{width:22px;height:22px}}
+.phone-only{display:none}
+@media (max-width:430px){#salirBtn{display:none !important}.phone-only{display:block}.pill .tl{display:none}#todayWrap{display:none}.sub .dot2{display:none}header{gap:6px}header > .row{gap:5px}}
 .rcols{display:block}
 @media (min-width:760px){
   #app{max-width:980px;padding-left:max(28px,env(safe-area-inset-left));padding-right:max(28px,env(safe-area-inset-right))}
@@ -358,12 +361,12 @@ html{scroll-behavior:auto}
   <header>
     <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-215 -215 430 430"><clipPath id="c1"><path d="M0,0 L-95.26911934581186,-230 L95.26911934581186,-230Z"/></clipPath><g transform="rotate(22.5)"><path clip-path="url(#c1)" d="M0,0 C74,-88.2 74,-168.0 0,-210 C-74,-168.0 -74,-88.2 0,0Z" fill="#b5c3b6" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(67.5)"><path clip-path="url(#c1)" d="M0,0 C74,-88.2 74,-168.0 0,-210 C-74,-168.0 -74,-88.2 0,0Z" fill="#b5c3b6" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(112.5)"><path clip-path="url(#c1)" d="M0,0 C74,-88.2 74,-168.0 0,-210 C-74,-168.0 -74,-88.2 0,0Z" fill="#b5c3b6" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(157.5)"><path clip-path="url(#c1)" d="M0,0 C74,-88.2 74,-168.0 0,-210 C-74,-168.0 -74,-88.2 0,0Z" fill="#b5c3b6" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(202.5)"><path clip-path="url(#c1)" d="M0,0 C74,-88.2 74,-168.0 0,-210 C-74,-168.0 -74,-88.2 0,0Z" fill="#b5c3b6" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(247.5)"><path clip-path="url(#c1)" d="M0,0 C74,-88.2 74,-168.0 0,-210 C-74,-168.0 -74,-88.2 0,0Z" fill="#b5c3b6" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(292.5)"><path clip-path="url(#c1)" d="M0,0 C74,-88.2 74,-168.0 0,-210 C-74,-168.0 -74,-88.2 0,0Z" fill="#b5c3b6" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(337.5)"><path clip-path="url(#c1)" d="M0,0 C74,-88.2 74,-168.0 0,-210 C-74,-168.0 -74,-88.2 0,0Z" fill="#b5c3b6" stroke="#fbfaf6" stroke-width="9"/></g><clipPath id="c2"><path d="M0,0 L-73.73001410241092,-178 L73.73001410241092,-178Z"/></clipPath><g transform="rotate(0.0)"><path clip-path="url(#c2)" d="M0,0 C56,-66.36 56,-126.4 0,-158 C-56,-126.4 -56,-66.36 0,0Z" fill="#a9b08e" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(45.0)"><path clip-path="url(#c2)" d="M0,0 C56,-66.36 56,-126.4 0,-158 C-56,-126.4 -56,-66.36 0,0Z" fill="#a9b08e" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(90.0)"><path clip-path="url(#c2)" d="M0,0 C56,-66.36 56,-126.4 0,-158 C-56,-126.4 -56,-66.36 0,0Z" fill="#a9b08e" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(135.0)"><path clip-path="url(#c2)" d="M0,0 C56,-66.36 56,-126.4 0,-158 C-56,-126.4 -56,-66.36 0,0Z" fill="#a9b08e" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(180.0)"><path clip-path="url(#c2)" d="M0,0 C56,-66.36 56,-126.4 0,-158 C-56,-126.4 -56,-66.36 0,0Z" fill="#a9b08e" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(225.0)"><path clip-path="url(#c2)" d="M0,0 C56,-66.36 56,-126.4 0,-158 C-56,-126.4 -56,-66.36 0,0Z" fill="#a9b08e" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(270.0)"><path clip-path="url(#c2)" d="M0,0 C56,-66.36 56,-126.4 0,-158 C-56,-126.4 -56,-66.36 0,0Z" fill="#a9b08e" stroke="#fbfaf6" stroke-width="9"/></g><g transform="rotate(315.0)"><path clip-path="url(#c2)" d="M0,0 C56,-66.36 56,-126.4 0,-158 C-56,-126.4 -56,-66.36 0,0Z" fill="#a9b08e" stroke="#fbfaf6" stroke-width="9"/></g><clipPath id="c3"><path d="M0,0 L-49.705627484771405,-120 L49.705627484771405,-120Z"/></clipPath><g transform="rotate(22.5)"><path clip-path="url(#c3)" d="M0,0 C36,-42.0 36,-80.0 0,-100 C-36,-80.0 -36,-42.0 0,0Z" fill="#7b8570" stroke="#fbfaf6" stroke-width="8"/></g><g transform="rotate(67.5)"><path clip-path="url(#c3)" d="M0,0 C36,-42.0 36,-80.0 0,-100 C-36,-80.0 -36,-42.0 0,0Z" fill="#7b8570" stroke="#fbfaf6" stroke-width="8"/></g><g transform="rotate(112.5)"><path clip-path="url(#c3)" d="M0,0 C36,-42.0 36,-80.0 0,-100 C-36,-80.0 -36,-42.0 0,0Z" fill="#7b8570" stroke="#fbfaf6" stroke-width="8"/></g><g transform="rotate(157.5)"><path clip-path="url(#c3)" d="M0,0 C36,-42.0 36,-80.0 0,-100 C-36,-80.0 -36,-42.0 0,0Z" fill="#7b8570" stroke="#fbfaf6" stroke-width="8"/></g><g transform="rotate(202.5)"><path clip-path="url(#c3)" d="M0,0 C36,-42.0 36,-80.0 0,-100 C-36,-80.0 -36,-42.0 0,0Z" fill="#7b8570" stroke="#fbfaf6" stroke-width="8"/></g><g transform="rotate(247.5)"><path clip-path="url(#c3)" d="M0,0 C36,-42.0 36,-80.0 0,-100 C-36,-80.0 -36,-42.0 0,0Z" fill="#7b8570" stroke="#fbfaf6" stroke-width="8"/></g><g transform="rotate(292.5)"><path clip-path="url(#c3)" d="M0,0 C36,-42.0 36,-80.0 0,-100 C-36,-80.0 -36,-42.0 0,0Z" fill="#7b8570" stroke="#fbfaf6" stroke-width="8"/></g><g transform="rotate(337.5)"><path clip-path="url(#c3)" d="M0,0 C36,-42.0 36,-80.0 0,-100 C-36,-80.0 -36,-42.0 0,0Z" fill="#7b8570" stroke="#fbfaf6" stroke-width="8"/></g></svg>
       <div style="min-width:0"><h1>Encanto</h1>
-      <div class="sub">flores &amp; detalles · <span id="today"></span></div></div>
+      <div class="sub">flores &amp; detalles<span id="todayWrap"> · <span id="today"></span></span></div></div>
     </div>
     <div class="row">
       <button class="pill" data-act="salir" id="salirBtn" hidden>Salir</button>
       <button class="pill iconpill" data-act="calc" aria-label="Calculadora"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><rect x="8" y="6.2" width="8" height="3.4" rx=".8"/><path d="M8.5 13.2h.01M12 13.2h.01M15.5 13.2h.01M8.5 16.8h.01M12 16.8h.01M15.5 16.8h.01"/></svg></button>
-      <button class="pill" data-act="tasa" id="tasaBtn"><i class="adot" id="tasaDot" hidden></i>Tasa Bs/$ <b id="tasaVal">—</b></button>
+      <button class="pill" data-act="tasa" id="tasaBtn"><i class="adot" id="tasaDot" hidden></i><span class="tl">Tasa </span>Bs/$ <b id="tasaVal">—</b></button>
     </div>
   </header>
   <div id="bcvBar" class="bcvbar" hidden></div>
@@ -554,7 +557,7 @@ function updateBanner(){
   else if(!S.canWrite) h = '<div class="banner">Tienes acceso solo de lectura. Pide que te compartan como colaborador para poder registrar.</div>';
   b.innerHTML = h;
   $('#fab').hidden = !S.canWrite;
-  const rd = $('#resDot'); if(rd){ const n = alertas().filter(a => a.nivel === 'venc').length; rd.hidden = !n; }
+  const rd = $('#resDot'); if(rd){ const n = alertas().filter(a => a.nivel === 'venc' && a.kind === 'mov').length; rd.hidden = !n; }
   const tv = $('#tasaVal'), nt = S.tasa ? nf.format(S.tasa) : 'definir';
   if(tv.textContent !== nt){ const prev = tv.textContent; tv.textContent = nt; if(prev !== '—' && prev !== 'definir'){ const bt = $('#tasaBtn'); bt.classList.remove('flash'); void bt.offsetWidth; bt.classList.add('flash'); } }
   $('#tasaDot').hidden = !(S.tasaAuto && S.tasa);
@@ -710,7 +713,8 @@ function fillRes(){
        '<div class="row2" style="margin-top:8px">' + (S.canWrite ? '<button class="btn sec" data-act="cuadrar">Cuadrar caja</button>' : '<span></span>') + '<button class="btn sec" data-act="exportar">Exportar</button></div>' +
        '<button class="btn sec" style="width:100%;margin-top:8px" data-act="catalogo">Lista de precios</button>' +
        '<button class="btn sec" style="width:100%;margin-top:8px" data-act="respaldo">Respaldo y seguridad</button>' +
-       (S.canWrite ? '<button class="btn" style="width:100%;margin-top:8px;background:transparent;color:var(--muted);border:1px solid var(--line)" data-act="importar">Importar historial (archivo)</button><input type="file" id="impFile" accept=".json,application/json" hidden>' : '') + '</div>';
+       (S.user ? '<button class="btn sec phone-only" style="width:100%;margin-top:8px" data-act="salir">Cerrar sesión</button>' : '') +
+       (S.canWrite ? '<button class="btn sec" style="width:100%;margin-top:8px" data-act="importar">Importar historial (archivo)</button><input type="file" id="impFile" accept=".json,application/json" hidden>' : '') + '</div>';
 
   h += '</div><div class="rc3">';
   const last = sorted(S.movs).slice(0,6);
@@ -2059,7 +2063,7 @@ function alertas(){
   S.prest.forEach(p => {
     const c = calcPrestamo(p); if(c.saldada) return;
     const cobrar = !debemos(p);
-    if(c.porPagar > 0.004) out.push({kind:'pre', id:p.id, nivel:'venc', d:1000, t: (cobrar ? 'Intereses por cobrar' : 'Intereses por pagar') + ' · ' + (p.nombre || 'Préstamo'), s: c.meses + ' mes' + (c.meses === 1 ? '' : 'es') + ' vencidos sin pagar', monto:c.porPagar, cobrar});
+    if(c.porPagar > 0.004) out.push({kind:'pre', id:p.id, nivel:'venc', d:1000, t: (cobrar ? 'Intereses por cobrar' : 'Intereses por pagar') + ' · ' + (p.nombre || 'Préstamo'), s: 'Intereses acumulados sin pagar', monto:c.porPagar, cobrar});
     else if(c.prox){ const d = diasEntre(c.prox.vence, ymd(new Date())); if(d >= 0 && d <= 3) out.push({kind:'pre', id:p.id, nivel:'pronto', d:-d, t: (cobrar ? 'Te pagan intereses' : 'Toca pagar intereses') + ' · ' + (p.nombre || 'Préstamo'), s: d === 0 ? 'vence hoy' : 'vence ' + (d === 1 ? 'mañana' : 'en ' + d + ' días'), monto:c.prox.int, cobrar}); }
   });
   return out.sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === 'venc' ? -1 : 1) || b.d - a.d);
